@@ -12,6 +12,20 @@ Built with Three.js 0.187 (WebGL2) and plain ES modules. There is no bundler and
 
 The images in `docs/` are captures of the running game. The game itself loads no image or sound files.
 
+## Play online
+
+The game is published with GitHub Pages from the repository root:
+
+<https://soheilsss23.github.io/codemodels/>
+
+Nothing is loaded from outside the repository: the page, the styles, the game code and Three.js
+(`vendor/three`) are all served from this repository, over HTTPS. The empty `.nojekyll` file tells
+GitHub to publish the files as they are, without a Jekyll build step, so the site is exactly the
+branch content. Every path in `index.html` is relative, so the game also works from a sub-path.
+
+After a new commit is pushed, GitHub Pages can keep serving the previous files for up to ten
+minutes; a hard reload (Ctrl+Shift+R) shows the new version.
+
 ## Run
 
 ```bash
