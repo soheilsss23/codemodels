@@ -77,7 +77,7 @@ function forearmGeometry() {
   for (let i = 0; i <= N; i++) {
     const t = i / N; // 0 wrist .. 1 elbow
     const k = 1 + (0.04 * Math.sin(i * 2.4) + 0.02 * Math.sin(i * 5.1 + 1)) * Math.min(1, t * 5);
-    const r = 0.038 + 0.027 * Math.pow(t, 0.8);
+    const r = 0.035 + 0.021 * Math.pow(t, 0.8);
     rows.push({ c: [0.0025 * Math.sin(i * 1.7), -0.012 - t * 0.56, 0.001 + 0.002 * Math.cos(i * 2.1)], rx: r * k, rz: (r + 0.001) * k });
   }
   g.loft(rows, { color: C, seg: 14, tile: 0.11, capColor: [0.05, 0.05, 0.045] });
