@@ -1,26 +1,34 @@
-// Game: owns every subsystem and the top-level state machine (menu -> playing <-> paused -> ended).
+// Game: owns every subsystem and the top-level state machine (menu -> playing <-> paused -> ended),
+// the quality level (preset + render scale) and the automatic quality governor.
 import * as THREE from 'three';
 import { Input } from '../engine/input.js';
 import { AudioSys } from '../engine/audio.js';
 import { Effects } from './effects.js';
 import { Player } from './player.js';
 import { Arsenal } from './arsenal.js';
-import { ModelPool } from './soldier.js';
+import { ModelPool, BlobShadows } from './soldier.js';
 import { Match } from './match.js';
 import { Hud } from '../ui/hud.js';
 import { Menu, saveSettings } from '../ui/menu.js';
 import { PostFX } from '../engine/postfx.js';
+import { Governor } from '../engine/governor.js';
+import { setLite } from '../engine/materials.js';
 import { clamp, damp } from '../engine/util.js';
-import { QUALITY } from '../config.js';
+import { QUALITY, LADDER } from '../config.js';
 import { DustMotes } from '../engine/atmosphere.js';
 
 export class Game {
   constructor(o) {
-    Object.assign(this, o); // renderer, tex, mats, scene, camera, sky, level, fx, viewScene, viewCamera, settings, qualityChanged
+    const { mats, ...rest } = o;
+    Object.assign(this, rest); // renderer, tex, scene, camera, sky, skyVis, level, viewScene, viewCamera, settings, aoForce
+    this.matsFull = mats.full;
+    this.matsLite = mats.lite;
+    this._mats = mats.full;
     this.sprites = this.tex.sprites;
     this.world = this.level.world;
     this.nav = this.level.nav;
     this.time = 0;
+    this.frameDt = 0;
     this.state = 'menu';
     this.freeCam = null;
     this.attractT = Math.random() * 100;
@@ -28,8 +36,14 @@ export class Game {
     this.hbT = 0;
     this.loadout = 0;
     this.difficulty = 'regular';
-    this.appliedQuality = this.settings.quality;
-    this.fxOpts = { ao: QUALITY[this.settings.quality].ao, aoScale: QUALITY[this.settings.quality].aoScale, aoSamples: QUALITY[this.settings.quality].aoSamples };
+    // quality state (startQuality() applies the first level)
+    this.fx = null;
+    this.lite = false;
+    this.qName = 'medium';
+    this.qScale = 1;
+    this.q = QUALITY.medium;
+    this.appliedQuality = 'medium';
+    this.governor = new Governor(LADDER, 0, (i) => this.applyLevel(LADDER[i][0], LADDER[i][1]));
 
     this.input = new Input(this.renderer.domElement);
     this.audio = new AudioSys();
@@ -39,6 +53,7 @@ export class Game {
     this.hud.bakeMap(this.level);
     this.hud.show(false);
     this.pool = new ModelPool(this);
+    this.blobs = new BlobShadows(this);
     this.dust = new DustMotes(this.scene);
     this.effects = new Effects(this.scene, this.sprites, this.audio);
     this.effects.floorY = (x, z) => this.world.floorAt(x, z, this.player.pos.y + 0.4);
@@ -67,6 +82,82 @@ export class Game {
       if (locked && this.state === 'paused') this.resume();
       else if (!locked && this.state === 'playing') this.pause();
     };
+  }
+
+  /** The material set in use (full PBR or the lite twins). */
+  get mats() {
+    return this._mats;
+  }
+
+  // ------------------------------------------------------------------ quality
+  /** Apply a preset with an extra render-scale factor (1 = the preset's own resolution). */
+  applyLevel(name, scale = 1) {
+    const q = QUALITY[name] || QUALITY.medium;
+    this.qName = QUALITY[name] ? name : 'medium';
+    this.qScale = scale;
+    this.q = q;
+    this.appliedQuality = this.qName;
+    if (this.fx) this.fx.dispose();
+    const ao = this.aoForce === null || this.aoForce === undefined ? q.ao : this.aoForce;
+    this.fx = new PostFX(this.renderer, this.scene, this.camera, this.viewScene, this.viewCamera, { samples: q.samples, bloom: q.bloom, ao, aoScale: q.aoScale, aoSamples: q.aoSamples, lite: q.lite });
+    if (this.lite !== q.lite) {
+      this.lite = q.lite;
+      this._mats = q.lite ? this.matsLite : this.matsFull;
+      setLite(this.scene, q.lite);
+      setLite(this.viewScene, q.lite);
+      // lite mode draws straight to the canvas: the renderer has to tone map
+      this.renderer.toneMapping = q.lite ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    }
+    const sh = this.sky.sun.shadow;
+    if (sh.mapSize.x !== q.shadow) {
+      sh.mapSize.set(q.shadow, q.shadow);
+      if (sh.map) {
+        sh.map.dispose();
+        sh.map = null;
+      }
+    }
+    this.fx.requestShadow();
+    this._lightBudget(q);
+    this.resize();
+    this.menu.setQualityInfo(this.qualityLabel());
+  }
+
+  /** Choose the first level: a fixed preset, or the governor's starting rung. */
+  startQuality(startLevel = 2) {
+    const want = this.settings.quality;
+    if (QUALITY[want]) {
+      this.governor.enabled = false;
+      this.applyLevel(want, 1);
+    } else {
+      this.settings.quality = 'auto';
+      this.governor.level = startLevel;
+      this.applyLevel(LADDER[startLevel][0], LADDER[startLevel][1]);
+    }
+  }
+
+  /** Point lights are evaluated for every pixel of every lit material, so each preset allows only a few. */
+  _lightBudget(q) {
+    const lamps = this.level.lamps || [];
+    lamps.forEach((l, i) => (l.visible = i < q.lamps));
+    this.effects.lights.forEach((l, i) => (l.visible = i < q.flashes));
+  }
+
+  qualityLabel() {
+    const pct = Math.round(this.q.pixelRatio * this.qScale * 100);
+    return this.settings.quality === 'auto' ? `AUTO: ${this.qName.toUpperCase()} ${pct}%` : `${this.qName.toUpperCase()} ${pct}%`;
+  }
+
+  resize() {
+    const w = innerWidth;
+    const h = innerHeight;
+    const pr = Math.max(0.25, this.q.pixelRatio * this.qScale * Math.min(window.devicePixelRatio || 1, 1));
+    this.renderer.setPixelRatio(pr);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.viewCamera.aspect = w / h;
+    this.viewCamera.updateProjectionMatrix();
+    this.fx.setSize(w, h, pr);
   }
 
   // ------------------------------------------------------------------ state changes
@@ -110,24 +201,28 @@ export class Game {
   applySettings(s) {
     Object.assign(this.settings, s);
     this.audio.setVolume(this.settings.volume);
-    if (this.settings.quality !== this.appliedQuality) {
-      this.appliedQuality = this.settings.quality;
-      this.qualityChanged();
-    }
-  }
-
-  rebuildFx() {
-    const q = QUALITY[this.settings.quality] || QUALITY.high;
-    this.fx.dispose();
-    this.fx = new PostFX(this.renderer, this.scene, this.camera, this.viewScene, this.viewCamera, { samples: q.samples, bloom: q.bloom, ...this.fxOpts });
-    const sh = this.sky.sun.shadow;
-    if (sh.mapSize.x !== q.shadow) {
-      sh.mapSize.set(q.shadow, q.shadow);
-      if (sh.map) {
-        sh.map.dispose();
-        sh.map = null;
+    const want = this.settings.quality;
+    if (want === 'auto') {
+      if (!this.governor.enabled) {
+        // hand the current preset over to the governor: nearest rung on the ladder
+        let best = 0;
+        let bd = 1e9;
+        LADDER.forEach(([n, sc], i) => {
+          const d = Math.abs(QUALITY[n].pixelRatio * sc - this.q.pixelRatio * this.qScale) + (n === this.qName ? 0 : 10);
+          if (d < bd) {
+            bd = d;
+            best = i;
+          }
+        });
+        this.governor.level = best;
+        this.governor.enabled = true;
+        this.governor.wait = 1.5;
       }
+    } else if (QUALITY[want] && (want !== this.qName || this.qScale !== 1)) {
+      this.governor.enabled = false;
+      this.applyLevel(want, 1);
     }
+    this.menu.setQualityInfo(this.qualityLabel());
   }
 
   // ------------------------------------------------------------------ frame
@@ -168,6 +263,7 @@ export class Game {
 
   update(dt) {
     const st = this.state;
+    this.hud.fpsTick(this.frameDt || dt, this);
     if (st === 'paused') {
       this.input.endFrame();
       return;
@@ -192,6 +288,7 @@ export class Game {
       }
     } else this._attract(dt);
     this.pool.update(dt);
+    this.blobs.update(dt);
     this.effects.update(dt, cam);
     this.audio.setListener(cam);
     if (this.freeCam) {

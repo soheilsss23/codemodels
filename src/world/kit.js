@@ -84,6 +84,60 @@ export function wbox(g, f, u0, u1, v0, v1, d0, d1, opt) {
   else g.boxB(xa, v0, za, xb, v1, zb, opt);
 }
 
+/**
+ * Split a merged geometry into spatial chunks (grid cells on the XZ plane) so the renderer can frustum-cull
+ * the parts of the map that are off screen. Vertices are copied, so each chunk is self-contained.
+ */
+export function chunkGeometry(geo, cell = 32, half = 112) {
+  const pos = geo.attributes.position.array;
+  const idx = geo.index.array;
+  const n = Math.round((half * 2) / cell);
+  const buckets = new Map();
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3;
+    const b = idx[t + 1] * 3;
+    const c = idx[t + 2] * 3;
+    const cx = (pos[a] + pos[b] + pos[c]) / 3;
+    const cz = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
+    const kx = Math.min(n - 1, Math.max(0, Math.floor((cx + half) / cell)));
+    const kz = Math.min(n - 1, Math.max(0, Math.floor((cz + half) / cell)));
+    const key = kz * n + kx;
+    let arr = buckets.get(key);
+    if (!arr) buckets.set(key, (arr = []));
+    arr.push(idx[t], idx[t + 1], idx[t + 2]);
+  }
+  const names = Object.keys(geo.attributes);
+  const remap = new Int32Array(geo.attributes.position.count).fill(-1);
+  const out = [];
+  for (const arr of buckets.values()) {
+    let count = 0;
+    const index = new Uint32Array(arr.length);
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (remap[v] < 0) remap[v] = count++;
+      index[i] = remap[v];
+    }
+    const g = new THREE.BufferGeometry();
+    for (const name of names) {
+      const src = geo.attributes[name].array;
+      const size = geo.attributes[name].itemSize;
+      const dst = new Float32Array(count * size);
+      for (let v = 0; v < remap.length; v++) {
+        const r = remap[v];
+        if (r < 0) continue;
+        for (let k = 0; k < size; k++) dst[r * size + k] = src[v * size + k];
+      }
+      g.setAttribute(name, new THREE.BufferAttribute(dst, size));
+    }
+    g.setIndex(new THREE.BufferAttribute(count > 65535 ? index : new Uint16Array(index), 1));
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    out.push(g);
+    for (let i = 0; i < arr.length; i++) remap[arr[i]] = -1;
+  }
+  return out;
+}
+
 export class Kit {
   constructor(mats, world, seed = 7) {
     this.mats = mats;
@@ -91,6 +145,7 @@ export class Kit {
     this.rng = new RNG(seed);
     this.geo = {};
     this.extras = [];
+    this.lamps = [];
   }
 
   g(name) {
@@ -101,25 +156,32 @@ export class Kit {
     return this.world.addBox(Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), surf, flags);
   }
 
-  /** Merge everything into one mesh per material. */
+  /** Merge everything into meshes per material and map cell (frustum-cullable chunks). */
   build(scene) {
     const group = new THREE.Group();
     group.name = 'level';
+    let chunks = 0;
     for (const name of Object.keys(this.geo)) {
       const gb = this.geo[name];
       if (gb.empty) continue;
       const mat = this.mats[name];
       if (!mat) throw new Error('unknown material ' + name);
-      const mesh = new THREE.Mesh(gb.build(), mat);
-      mesh.name = 'level:' + name;
+      const full = gb.build();
       const noShadow = name === 'line' || name === 'grass';
-      mesh.castShadow = !noShadow;
-      mesh.receiveShadow = true;
-      if (name === 'line' || name === 'grass' || name === 'frond') mesh.renderOrder = 2;
-      group.add(mesh);
+      for (const g of chunkGeometry(full)) {
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.name = 'level:' + name;
+        mesh.castShadow = !noShadow;
+        mesh.receiveShadow = true;
+        if (name === 'line' || name === 'grass' || name === 'frond') mesh.renderOrder = 2;
+        group.add(mesh);
+        chunks++;
+      }
+      full.dispose();
     }
     for (const e of this.extras) group.add(e);
     scene.add(group);
+    group.userData.chunks = chunks;
     return group;
   }
 
@@ -200,6 +262,39 @@ export class Kit {
     if (this.rng.chance(0.12)) {
       wbox(this.g('paint'), f, op.u0 + 0.1, op.u0 + 0.95, op.v0 - 0.72, op.v0 - 0.18, -0.42, 0, { color: lin(0xc9c7c0), tile: 2, ao: 1 });
     }
+  }
+
+  /** Security bars over a ground-floor window. */
+  _grille(f, op) {
+    const dk = this.g('dark');
+    const o = { color: PAL.dark, ao: 1 };
+    const n = 4;
+    for (let i = 0; i <= n; i++) {
+      const u = op.u0 + (i / n) * (op.u1 - op.u0);
+      wbox(dk, f, u - 0.008, u + 0.008, op.v0, op.v1, -0.03, -0.014, o);
+    }
+    for (const v of [op.v0 + 0.25, op.v1 - 0.25]) wbox(dk, f, op.u0, op.u1, v - 0.008, v + 0.008, -0.034, -0.018, o);
+  }
+
+  /** Small balcony with a slab and a barred railing under an upper-floor window. */
+  _balcony(f, op) {
+    const c = this.g('concrete');
+    const dk = this.g('dark');
+    const u0 = op.u0 - 0.35;
+    const u1 = op.u1 + 0.35;
+    const v = op.v0 - 0.12;
+    const out = 0.85;
+    const top = v + 0.95;
+    const o = { color: PAL.dark, ao: 1 };
+    wbox(c, f, u0, u1, v - 0.1, v, -out, 0, { color: PAL.grey, tile: 2, ao: 1 });
+    wbox(dk, f, u0 + 0.03, u1 - 0.03, top - 0.03, top, -out + 0.02, -out + 0.06, o);
+    for (const uu of [u0 + 0.03, u1 - 0.07]) wbox(dk, f, uu, uu + 0.04, top - 0.03, top, -out + 0.02, 0, o);
+    const n = Math.round((u1 - u0) / 0.14);
+    for (let i = 0; i <= n; i++) {
+      const uu = u0 + 0.03 + (i / n) * (u1 - u0 - 0.06);
+      wbox(dk, f, uu, uu + 0.02, v, top - 0.03, -out + 0.03, -out + 0.05, o);
+    }
+    for (const uu of [u0 + 0.03, u1 - 0.05]) for (const d of [-0.45, -0.02]) wbox(dk, f, uu, uu + 0.02, v, top - 0.03, d, d + 0.02, o);
   }
 
   _door(f, op, o) {
@@ -311,10 +406,28 @@ export class Kit {
       this.wall(o.base || 'concrete', mulc(tint, 0.62), f, 0.9, 0.07, gops, { d0: -0.07, tile: 3, ao: 0.7 });
       wbox(this.g('concrete'), f, -0.09, f.L + 0.09, h - 0.22, h - 0.04, -0.09, 0.05, { color: mulc(tint, 0.8), tile: 3 });
       for (const op of ops) {
-        if (op.kind === 'window') this._window(f, op, { shutters, frame: o.frame });
-        else if (op.kind === 'door') this._door(f, op, o);
+        if (op.kind === 'window') {
+          this._window(f, op, { shutters, frame: o.frame });
+          if (op.v0 < fh + 0.1) {
+            if (rng.chance(0.45)) this._grille(f, op);
+          } else if (rng.chance(0.3)) this._balcony(f, op);
+        } else if (op.kind === 'door') this._door(f, op, o);
         else this._shop(f, op, o);
       }
+      // string course between the floors
+      if (floors > 1 && rng.chance(0.6)) {
+        for (let fl = 1; fl < floors; fl++) {
+          if (fl * fh > 3.85 && fl * fh < h - 0.6) wbox(this.g('concrete'), f, -0.04, f.L + 0.04, fl * fh - 0.07, fl * fh + 0.03, -0.05, 0.02, { color: mulc(tint, 0.85), tile: 3 });
+        }
+      }
+    }
+    // rain-water pipe down one corner
+    if (rng.chance(0.65)) {
+      const f = faces[rng.int(0, 3)];
+      const u = rng.chance(0.5) ? 0.35 : f.L - 0.35;
+      const dk = this.g('dark');
+      wbox(dk, f, u - 0.05, u + 0.05, 0.1, h - 0.3, -0.11, -0.02, { color: mulc(PAL.steel, 0.7), ao: 0.9 });
+      for (const v of [0.6, h * 0.5, h - 0.6]) wbox(dk, f, u - 0.07, u + 0.07, v, v + 0.04, -0.125, 0, { color: PAL.dark });
     }
     const rf = this.g('concrete');
     rf.boxB(x0, h - 0.3, z0, x1, h, z1, { color: mulc(tint, 0.7), tile: 4 });
@@ -388,11 +501,17 @@ export class Kit {
         for (const [dx, dz] of [[0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]) this.g('dark').box(x + dx, h + 0.25, z + dz, 0.06, 0.5, 0.06, { color: PAL.dark });
       } else if (k < 0.6) {
         this.g('paint').rbox(x, h + 0.35, z, 1.1, 0.7, 0.8, { color: lin(0xc2c0b8), ry: rng.range(0, 3), tile: 2 });
-      } else if (k < 0.8) {
+      } else if (k < 0.78) {
         const hh = rng.range(1.6, 2.3);
         this.g('dark').cyl(x, h + hh / 2, z, 0.025, 0.02, hh, { color: PAL.dark, seg: 5 });
         this.g('dark').box(x, h + hh * 0.8, z, 0.7, 0.02, 0.02, { color: PAL.dark });
         this.g('dark').box(x, h + hh * 0.65, z, 0.5, 0.02, 0.02, { color: PAL.dark });
+      } else if (k < 0.9) {
+        // satellite dish on a short mast
+        const ry = rng.range(0, 6.28);
+        this.g('dark').cyl(x, h + 0.5, z, 0.025, 0.025, 1.0, { color: PAL.dark, seg: 5 });
+        this.g('paint').cyl(x, h + 1.05, z, 0.38, 0.38, 0.03, { color: lin(0xcfcbc0), seg: 14, rx: 1.0, ry });
+        this.g('dark').cyl(x + Math.sin(ry) * 0.2, h + 1.15, z + Math.cos(ry) * 0.2, 0.01, 0.01, 0.3, { color: PAL.dark, seg: 5, rx: 1.0, ry });
       } else {
         this.g('plaster').rbox(x, h + 1.1, z, 2.4, 2.2, 2.4, { color: PAL.grey, tile: 4, ao: 0.85 });
       }

@@ -22,6 +22,18 @@ const FACES = [
   [0, 0, -1, -1, 0, 0, 0, 1, 0],
 ];
 
+/** Geometry detail: 2 = full, 0 = coarse (no bevels, low-poly round shapes) for software renderers. */
+let DETAIL = 2;
+export const GeoDetail = {
+  get level() {
+    return DETAIL;
+  },
+  set level(v) {
+    DETAIL = v;
+  },
+};
+const IDENTITY = new THREE.Matrix4();
+
 export class GeoBuilder {
   constructor() {
     this.p = [];
@@ -30,13 +42,32 @@ export class GeoBuilder {
     this.c = [];
     this.i = [];
     this.count = 0;
+    this.xf = null;
+    this._xfn = new THREE.Matrix3();
   }
 
   get empty() {
     return this.count === 0;
   }
 
+  /** Transform applied to every vertex added from now on (null = none). Lets a prop be modelled in its own frame. */
+  setTransform(m) {
+    this.xf = m || null;
+    if (m) this._xfn.getNormalMatrix(m);
+    return this;
+  }
+
   _v(x, y, z, nx, ny, nz, u, v, c, k) {
+    if (this.xf) {
+      _p.set(x, y, z).applyMatrix4(this.xf);
+      _s.set(nx, ny, nz).applyMatrix3(this._xfn).normalize();
+      x = _p.x;
+      y = _p.y;
+      z = _p.z;
+      nx = _s.x;
+      ny = _s.y;
+      nz = _s.z;
+    }
     this.p.push(x, y, z);
     this.n.push(nx, ny, nz);
     this.uv.push(u, v);
@@ -150,6 +181,7 @@ export class GeoBuilder {
    * o: same as box() plus bevel (metres; default 10 % of the smallest side, at most 1.5 cm).
    */
   rbox(cx, cy, cz, w, h, d, o = {}) {
+    if (DETAIL < 1) return this.box(cx, cy, cz, w, h, d, o);
     const col = o.color || WHITE;
     const tile = o.tile || 2;
     const H = [w / 2, h / 2, d / 2];
@@ -301,7 +333,7 @@ export class GeoBuilder {
   /** Cylinder / cone centred at (cx,cy,cz), axis along local Y. r0 bottom radius, r1 top radius. */
   cyl(cx, cy, cz, r0, r1, h, o = {}) {
     const col = o.color || WHITE;
-    const seg = o.seg || 12;
+    const seg = DETAIL < 1 ? Math.max(5, Math.round((o.seg || 12) * 0.6)) : o.seg || 12;
     const tile = o.tile || 2;
     const rot = o.rx || o.ry || o.rz;
     let m = null;
@@ -361,7 +393,7 @@ export class GeoBuilder {
 
   /** Ellipsoid built from an icosphere. */
   sphere(cx, cy, cz, rx, ry, rz, o = {}) {
-    const detail = o.detail === undefined ? 1 : o.detail;
+    const detail = Math.min(DETAIL, o.detail === undefined ? 1 : o.detail);
     let g = _ico.get(detail);
     if (!g) {
       g = new THREE.IcosahedronGeometry(1, detail);
@@ -389,6 +421,27 @@ export class GeoBuilder {
     } else {
       for (let i = 0; i < pos.count; i++) this.i.push(base + i);
     }
+    return this;
+  }
+
+  /** Append another GeoBuilder's raw data (optionally transformed). */
+  append(o, matrix = null) {
+    const base = this.count;
+    if (matrix) _nm.getNormalMatrix(matrix);
+    for (let i = 0; i < o.count; i++) {
+      _p.set(o.p[i * 3], o.p[i * 3 + 1], o.p[i * 3 + 2]);
+      _s.set(o.n[i * 3], o.n[i * 3 + 1], o.n[i * 3 + 2]);
+      if (matrix) {
+        _p.applyMatrix4(matrix);
+        _s.applyMatrix3(_nm).normalize();
+      }
+      this.p.push(_p.x, _p.y, _p.z);
+      this.n.push(_s.x, _s.y, _s.z);
+      this.uv.push(o.uv[i * 2], o.uv[i * 2 + 1]);
+      this.c.push(o.c[i * 3], o.c[i * 3 + 1], o.c[i * 3 + 2]);
+    }
+    for (let i = 0; i < o.i.length; i++) this.i.push(base + o.i[i]);
+    this.count += o.count;
     return this;
   }
 
@@ -429,6 +482,182 @@ export class GeoBuilder {
     for (let i = 0; i < n - 1; i++) {
       const a = base + i * 2;
       this.i.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    }
+    return this;
+  }
+
+  /**
+   * Extrude a side profile (closed polygon of [z, y] points) along X from x0 to x1: receivers, stocks,
+   * grips, magazines, car bodies. Edges are chamfered and shaded smoothly; profile corners sharper than
+   * the crease angle stay hard.
+   * o: { color, tile, bevel (metres, default 1.2 mm), crease (radians, default 0.6), noL, noR }
+   */
+  prism(profile, x0, x1, o = {}) {
+    const col = o.color || WHITE;
+    const tile = o.tile || 0.3;
+    if (x0 > x1) [x0, x1] = [x1, x0];
+    const b = Math.max(0, Math.min(o.bevel === undefined ? 0.0012 : o.bevel, (x1 - x0) * 0.3));
+    const crease = o.crease === undefined ? 0.6 : o.crease;
+    let pts = profile.filter((p, i) => {
+      const q = profile[(i + profile.length - 1) % profile.length];
+      return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 1e-6;
+    });
+    const n = pts.length;
+    if (n < 3) return this;
+    let area = 0;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % n];
+      area += p[0] * q[1] - q[0] * p[1];
+    }
+    if (area < 0) pts = pts.slice().reverse();
+    // edge directions and outward normals (z, y)
+    const dir = [];
+    const nrm = [];
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % n];
+      const dz = q[0] - p[0];
+      const dy = q[1] - p[1];
+      const l = Math.hypot(dz, dy);
+      dir.push([dz / l, dy / l]);
+      nrm.push([dy / l, -dz / l]);
+    }
+    // inset polygon for the chamfer
+    const inset = [];
+    for (let i = 0; i < n; i++) {
+      const n0 = nrm[(i + n - 1) % n];
+      const n1 = nrm[i];
+      const d = n0[0] * n1[0] + n0[1] * n1[1];
+      const k = b / Math.max(0.35, 1 + d);
+      inset.push([pts[i][0] - (n0[0] + n1[0]) * k, pts[i][1] - (n0[1] + n1[1]) * k]);
+    }
+    // per-vertex normals: average across soft corners only
+    const vn = [];
+    for (let i = 0; i < n; i++) {
+      const n0 = nrm[(i + n - 1) % n];
+      const n1 = nrm[i];
+      const soft = n0[0] * n1[0] + n0[1] * n1[1] > Math.cos(crease);
+      if (soft) {
+        const l = Math.hypot(n0[0] + n1[0], n0[1] + n1[1]) || 1;
+        vn.push([(n0[0] + n1[0]) / l, (n0[1] + n1[1]) / l, true]);
+      } else vn.push([n1[0], n1[1], false]);
+    }
+    let run = 0;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % n];
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const va = vn[i];
+      const vb = vn[(i + 1) % n];
+      const na = [va[0], va[1]];
+      const nb = vb[2] ? [vb[0], vb[1]] : nrm[i];
+      const u0 = run / tile;
+      const u1 = (run + len) / tile;
+      run += len;
+      // wall
+      const a0 = this._v(x0 + b, p[1], p[0], 0, na[1], na[0], u0, x0 / tile, col, 1);
+      const a1 = this._v(x1 - b, p[1], p[0], 0, na[1], na[0], u0, x1 / tile, col, 1);
+      const b1 = this._v(x1 - b, q[1], q[0], 0, nb[1], nb[0], u1, x1 / tile, col, 1);
+      const b0 = this._v(x0 + b, q[1], q[0], 0, nb[1], nb[0], u1, x0 / tile, col, 1);
+      this._quad(a0, a1, b1, b0);
+      if (b > 1e-6) {
+        // chamfers: cap normal on the inner edge, wall normal on the outer edge
+        const pi = inset[i];
+        const qi = inset[(i + 1) % n];
+        for (const side of [-1, 1]) {
+          const xo = side < 0 ? x0 + b : x1 - b;
+          const xi = side < 0 ? x0 : x1;
+          const c0 = this._v(xi, pi[1], pi[0], side, 0, 0, pi[0] / tile, pi[1] / tile, col, 1);
+          const c1 = this._v(xo, p[1], p[0], 0, na[1], na[0], u0, xo / tile, col, 1);
+          const c2 = this._v(xo, q[1], q[0], 0, nb[1], nb[0], u1, xo / tile, col, 1);
+          const c3 = this._v(xi, qi[1], qi[0], side, 0, 0, qi[0] / tile, qi[1] / tile, col, 1);
+          this._quad(c0, c1, c2, c3);
+        }
+      }
+    }
+    // caps
+    if (!o.noL || !o.noR) {
+      const contour = inset.map((p) => new THREE.Vector2(p[0], p[1]));
+      const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+      for (const side of [-1, 1]) {
+        if ((side < 0 && o.noL) || (side > 0 && o.noR)) continue;
+        const x = side < 0 ? x0 : x1;
+        const base = this.count;
+        for (const p of inset) this._v(x, p[1], p[0], side, 0, 0, p[0] / tile, p[1] / tile, col, 1);
+        for (const t of tris) this._tri(base + t[0], base + t[1], base + t[2]);
+      }
+    }
+    return this;
+  }
+
+  /**
+   * Smooth organic tube through elliptical cross-sections stacked along Y (limbs, torsos, heads, pots).
+   * rings: [{ c: [x, y, z], rx, rz, e (superellipse exponent, 2 = ellipse), ry (twist) }], bottom to top.
+   * o: { color, seg, tile, capBottom, capTop, uvScale }
+   */
+  loft(rings, o = {}) {
+    const seg = DETAIL < 1 ? Math.max(6, Math.round((o.seg || 12) * 0.6)) : o.seg || 12;
+    const col = o.color || WHITE;
+    const tile = o.tile || 0.4;
+    const R = rings.length;
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    for (let j = 0; j < R; j++) {
+      const r = rings[j];
+      const e = r.e || 2;
+      const c = Math.cos(r.ry || 0);
+      const s = Math.sin(r.ry || 0);
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const lx = r.rx * Math.sign(ca) * Math.pow(Math.abs(ca), 2 / e);
+        const lz = r.rz * Math.sign(sa) * Math.pow(Math.abs(sa), 2 / e);
+        pos.push(r.c[0] + lx * c + lz * s, r.c[1], r.c[2] - lx * s + lz * c);
+        uv.push(((i / seg) * Math.PI * (r.rx + r.rz)) / tile, r.c[1] / tile);
+      }
+    }
+    for (let j = 0; j < R - 1; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * (seg + 1) + i;
+        const b = a + seg + 1;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const nrm = g.attributes.normal;
+    for (let j = 0; j < R; j++) {
+      // weld the seam normals
+      const a = j * (seg + 1);
+      const b = a + seg;
+      const x = nrm.getX(a) + nrm.getX(b);
+      const y = nrm.getY(a) + nrm.getY(b);
+      const z = nrm.getZ(a) + nrm.getZ(b);
+      const l = Math.hypot(x, y, z) || 1;
+      nrm.setXYZ(a, x / l, y / l, z / l);
+      nrm.setXYZ(b, x / l, y / l, z / l);
+    }
+    this.add(g, IDENTITY, col, o.uvScale || 1);
+    g.dispose();
+    for (const end of [0, R - 1]) {
+      const top = end === R - 1;
+      if (top ? o.capTop === false : o.capBottom === false) continue;
+      const r = rings[end];
+      if (r.rx < 1e-4 && r.rz < 1e-4) continue;
+      const cc = o.capColor || col;
+      const c0 = this._v(r.c[0], r.c[1], r.c[2], 0, top ? 1 : -1, 0, 0.5, 0.5, cc, 1);
+      const base = this.count;
+      for (let i = 0; i <= seg; i++) {
+        const k = (end * (seg + 1) + i) * 3;
+        this._v(pos[k], pos[k + 1], pos[k + 2], 0, top ? 1 : -1, 0, 0.5, 0.5, cc, 1);
+      }
+      for (let i = 0; i < seg; i++) this._tri(c0, base + i, base + i + 1);
     }
     return this;
   }

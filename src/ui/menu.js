@@ -82,7 +82,7 @@ export class Menu {
           <label>FIELD OF VIEW <output id="o-fov"></output><input type="range" id="i-fov" min="60" max="110" step="1"></label>
           <label>VOLUME <output id="o-volume"></output><input type="range" id="i-volume" min="0" max="1" step="0.05"></label>
           <label>QUALITY
-            <select id="i-quality"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option></select>
+            <select id="i-quality"><option value="auto">AUTOMATIC</option><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option></select><output id="o-quality"></output>
           </label>
           <label class="chk"><input type="checkbox" id="i-invert"> INVERT Y</label>
           <label class="chk"><input type="checkbox" id="i-fps"> SHOW FPS</label>
@@ -181,6 +181,11 @@ export class Menu {
   loading(p, label) {
     this.$('loadfill').style.width = Math.round(p * 100) + '%';
     if (label) this.$('loadlabel').textContent = label;
+  }
+
+  /** Live quality read-out next to the selector (the governor changes it while playing). */
+  setQualityInfo(text) {
+    this.$('o-quality').textContent = text;
   }
 
   main(stats) {

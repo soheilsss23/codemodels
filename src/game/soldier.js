@@ -1,10 +1,11 @@
-// Procedural soldier: jointed rigid parts (helmet, vest, pouches, limbs, rifle) animated in code
+// Procedural soldier: jointed parts built from lofted (organic) limb and torso shapes with layered kit
+// (helmet with cover, goggles, headset, scarf, plate carrier, pouches, pack, pads, boots, gloves), animated in code
 // (run cycle, aim / low-ready with two-bone arm IK, recoil, flinch) plus a physically flavoured
 // death fall. Models are pooled and reused for respawns and corpses.
 import * as THREE from 'three';
 import { GeoBuilder } from '../engine/geo.js';
 import { clamp, damp, lerp, mulc, angleDelta, saturate } from '../engine/util.js';
-import { xform } from '../engine/geo.js';
+import { setLite } from '../engine/materials.js';
 import { botGunGeometry } from './gunmodels.js';
 
 export const HIP = 0.93;
@@ -29,100 +30,118 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler();
 
+/** Lofted tube through [y, rx, rz, cx, cz, superellipse] rows (sorted bottom to top). */
+function tube(g, rows, opt = {}) {
+  const rings = rows.map((r) => ({ c: [r[3] || 0, r[0], r[4] || 0], rx: r[1], rz: r[2], e: r[5] || 2 })).sort((a, b) => a.c[1] - b.c[1]);
+  g.loft(rings, { seg: 14, tile: 0.42, ...opt });
+}
+
 function buildParts(team) {
-  const C = team === 'blue' ? [1.0, 0.93, 0.78] : [0.44, 0.46, 0.4];
-  const D = team === 'blue' ? [0.3, 0.27, 0.2] : [0.14, 0.15, 0.13];
-  const B = team === 'blue' ? [0.06, 0.28, 1.0] : [1.0, 0.09, 0.05];
+  const C = team === 'blue' ? [0.66, 0.58, 0.42] : [0.3, 0.32, 0.27]; // uniform (tints the camo map)
+  const C2 = mulc(C, 0.8);
+  const V = team === 'blue' ? [0.4, 0.34, 0.24] : [0.15, 0.155, 0.15]; // vest / pouches / pack (nylon)
+  const V2 = mulc(V, 0.78);
+  const H = team === 'blue' ? [0.45, 0.4, 0.29] : [0.11, 0.115, 0.11]; // hard gear
+  const B = team === 'blue' ? [0.06, 0.28, 1.0] : [1.0, 0.09, 0.05]; // team colour
   const SK = team === 'blue' ? [0.62, 0.45, 0.34] : [0.5, 0.36, 0.27];
-  const BOOT = team === 'blue' ? [0.3, 0.22, 0.15] : [0.1, 0.09, 0.08];
+  const SC = team === 'blue' ? [0.5, 0.43, 0.3] : [0.1, 0.1, 0.105]; // scarf
+  const BOOT = team === 'blue' ? [0.36, 0.27, 0.18] : [0.1, 0.09, 0.08];
+  const GLOVE = team === 'blue' ? [0.3, 0.26, 0.19] : [0.07, 0.07, 0.07];
   const BLK = [0.03, 0.03, 0.035];
+  const LENS = [0.02, 0.03, 0.05];
   const o = { tile: 0.42 };
   const P = {};
-  const pair = (cloth, gear) => ({ cloth: cloth.build(), gear: gear ? gear.build() : null });
-  const hemi = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  // pelvis
-  let c = new GeoBuilder();
-  let g = new GeoBuilder();
-  c.sphere(0, 0.0, 0, 0.168, 0.125, 0.118, { color: C, ...o, detail: 2 });
-  g.rbox(0, 0.075, 0, 0.345, 0.052, 0.24, { color: D, bevel: 0.014 });
-  g.rbox(0, 0.075, -0.122, 0.05, 0.045, 0.012, { color: BLK });
-  g.rbox(0.165, -0.05, 0.0, 0.05, 0.16, 0.1, { color: D, bevel: 0.016 });
-  g.rbox(-0.16, -0.02, 0.05, 0.07, 0.13, 0.09, { color: D, bevel: 0.02 });
-  g.rbox(0, 0.04, 0.125, 0.12, 0.07, 0.05, { color: mulc(D, 0.85), bevel: 0.016 });
-  P.pelvis = pair(c, g);
-  // torso
-  c = new GeoBuilder();
-  g = new GeoBuilder();
-  c.sphere(0, 0.13, 0, 0.158, 0.17, 0.108, { color: C, ...o, detail: 2 });
-  c.sphere(0, 0.32, 0, 0.19, 0.17, 0.122, { color: C, ...o, detail: 2 });
-  c.sphere(-0.2, 0.44, 0, 0.082, 0.078, 0.082, { color: C, detail: 2 });
-  c.sphere(0.2, 0.44, 0, 0.082, 0.078, 0.082, { color: C, detail: 2 });
-  c.cyl(0, 0.5, 0, 0.056, 0.05, 0.1, { color: SK, seg: 10 });
-  g.rbox(0, 0.275, -0.108, 0.3, 0.31, 0.055, { color: D, bevel: 0.022, ...o });
-  g.rbox(0, 0.285, 0.108, 0.3, 0.33, 0.055, { color: D, bevel: 0.022, ...o });
-  for (const sx of [-1, 1]) {
-    g.rbox(sx * 0.158, 0.2, 0, 0.04, 0.17, 0.2, { color: D, bevel: 0.014 });
-    g.rbox(sx * 0.115, 0.445, 0, 0.062, 0.03, 0.23, { color: D, bevel: 0.012 });
-  }
-  for (const x of [-0.105, 0, 0.105]) g.rbox(x, 0.175, -0.158, 0.086, 0.13, 0.05, { color: mulc(D, 0.8), bevel: 0.014 });
-  g.rbox(0, 0.345, -0.142, 0.17, 0.075, 0.03, { color: mulc(D, 0.9), bevel: 0.01 });
-  g.rbox(-0.125, 0.37, -0.118, 0.05, 0.115, 0.04, { color: BLK, bevel: 0.01 });
-  g.cyl(-0.142, 0.52, -0.118, 0.004, 0.003, 0.22, { color: BLK, seg: 5 });
-  g.rbox(0, 0.285, 0.172, 0.25, 0.31, 0.095, { color: mulc(D, 0.9), bevel: 0.032, ...o });
-  g.rbox(0, 0.41, 0.222, 0.11, 0.065, 0.006, { color: B });
-  g.rbox(0.085, 0.385, -0.14, 0.055, 0.04, 0.006, { color: B });
-  P.torso = pair(c, g);
-  // head: face covered by goggles and a neck gaiter, so no facial features are needed
-  c = new GeoBuilder();
-  g = new GeoBuilder();
-  c.sphere(0, 0.11, 0, 0.088, 0.108, 0.098, { color: SK, detail: 2 });
-  c.sphere(0, 0.05, 0.002, 0.09, 0.062, 0.098, { color: mulc(C, 0.5), detail: 2 });
-  g.add(hemi, xform(0, 0.138, 0.004, 0, 0, 0, 0.117, 0.104, 0.127), D);
-  g.cyl(0, 0.136, 0.004, 0.12, 0.12, 0.016, { color: B, seg: 18, caps: false });
-  g.rbox(0, 0.19, -0.112, 0.045, 0.045, 0.024, { color: BLK, bevel: 0.006 });
-  for (const sx of [-1, 1]) {
-    g.rbox(sx * 0.112, 0.158, 0.01, 0.014, 0.026, 0.1, { color: BLK });
-    g.rbox(sx * 0.094, 0.1, 0.012, 0.034, 0.075, 0.062, { color: mulc(D, 0.7), bevel: 0.014 });
-  }
-  g.rbox(0, 0.112, -0.086, 0.156, 0.054, 0.04, { color: [0.015, 0.016, 0.02], bevel: 0.016 });
-  g.rbox(0, 0.112, 0.0, 0.19, 0.022, 0.2, { color: BLK });
-  P.head = pair(c, g);
-  // upper arm
-  c = new GeoBuilder();
-  g = new GeoBuilder();
-  c.sphere(0, 0, 0, 0.066, 0.066, 0.066, { color: C, detail: 2 });
-  c.cyl(0, -0.145, 0, 0.048, 0.062, 0.29, { color: C, seg: 12, ...o });
-  c.cyl(0, -0.09, 0, 0.0645, 0.0665, 0.05, { color: B, seg: 12, caps: false });
-  g.rbox(0, -0.01, 0, 0.136, 0.085, 0.136, { color: D, bevel: 0.03 });
-  P.upperArm = pair(c, g);
-  // forearm + glove
-  c = new GeoBuilder();
-  g = new GeoBuilder();
-  c.sphere(0, 0, 0, 0.052, 0.052, 0.052, { color: C, detail: 2 });
-  c.cyl(0, -0.13, 0, 0.04, 0.052, 0.26, { color: C, seg: 12, ...o });
-  g.cyl(0, -0.015, 0, 0.058, 0.058, 0.075, { color: D, seg: 12 });
-  g.cyl(0, -0.275, 0, 0.046, 0.046, 0.035, { color: BLK, seg: 10 });
-  g.rbox(0, -0.335, 0, 0.078, 0.095, 0.09, { color: [0.07, 0.07, 0.065], bevel: 0.024 });
-  g.sphere(0.03, -0.32, -0.04, 0.02, 0.03, 0.02, { color: [0.07, 0.07, 0.065], detail: 1 });
-  P.foreArm = pair(c, g);
-  // thigh
-  c = new GeoBuilder();
-  g = new GeoBuilder();
-  c.sphere(0, 0, 0, 0.092, 0.092, 0.092, { color: C, detail: 2 });
-  c.cyl(0, -0.215, 0, 0.066, 0.09, 0.43, { color: C, seg: 12, ...o });
-  for (const sx of [-1, 1]) c.rbox(sx * 0.078, -0.19, 0, 0.03, 0.15, 0.115, { color: mulc(C, 0.82), bevel: 0.012, ...o });
-  P.thigh = pair(c, null);
-  // shin + boot
-  c = new GeoBuilder();
-  g = new GeoBuilder();
-  c.sphere(0, 0, 0, 0.068, 0.068, 0.068, { color: C, detail: 2 });
-  c.cyl(0, -0.2, 0, 0.052, 0.066, 0.4, { color: C, seg: 12, ...o });
-  c.sphere(0, -0.355, 0, 0.07, 0.05, 0.072, { color: C, detail: 1 });
-  g.rbox(0, -0.03, -0.056, 0.105, 0.135, 0.042, { color: D, bevel: 0.016 });
-  g.cyl(0, -0.37, 0, 0.06, 0.062, 0.12, { color: BOOT, seg: 10 });
-  g.rbox(0, -0.418, -0.045, 0.108, 0.1, 0.275, { color: BOOT, bevel: 0.028 });
-  g.rbox(0, -0.457, -0.045, 0.114, 0.025, 0.285, { color: [0.02, 0.02, 0.02], bevel: 0.006 });
-  P.shin = pair(c, g);
+  // c = camo cloth, n = nylon, h = hard gear, s = skin
+  const part = (fn) => {
+    const b = { c: new GeoBuilder(), n: new GeoBuilder(), h: new GeoBuilder(), s: new GeoBuilder() };
+    fn(b);
+    const out = {};
+    for (const k of Object.keys(b)) if (!b[k].empty) out[k] = b[k].build();
+    return out;
+  };
+  // pelvis: hips, belt, holster, pouches
+  P.pelvis = part(({ c, n, h }) => {
+    tube(c, [[-0.15, 0.1, 0.085], [-0.08, 0.158, 0.11], [0.0, 0.166, 0.116], [0.07, 0.158, 0.108], [0.11, 0.146, 0.1]], { color: C });
+    tube(n, [[0.04, 0.171, 0.122, 0, 0, 2.4], [0.098, 0.167, 0.118, 0, 0, 2.4]], { color: V2, capTop: false, capBottom: false });
+    h.rbox(0, 0.07, -0.123, 0.05, 0.045, 0.012, { color: BLK });
+    n.rbox(0.172, -0.05, 0.0, 0.05, 0.17, 0.1, { color: V, bevel: 0.016 });
+    h.rbox(0.176, 0.045, 0.03, 0.03, 0.075, 0.042, { color: BLK, bevel: 0.008, rx: 0.25 });
+    n.rbox(-0.165, -0.02, 0.05, 0.07, 0.13, 0.09, { color: V, bevel: 0.02 });
+    n.rbox(0, 0.03, 0.128, 0.12, 0.075, 0.05, { color: mulc(V, 0.85), bevel: 0.016 });
+  });
+  // torso: shirt, plate carrier with pouches, radio, assault pack
+  P.torso = part(({ c, n, h }) => {
+    tube(c, [[-0.03, 0.142, 0.098, 0, 0, 2.3], [0.06, 0.15, 0.102, 0, 0, 2.3], [0.2, 0.168, 0.112, 0, -0.004, 2.4], [0.33, 0.184, 0.116, 0, -0.004, 2.4], [0.41, 0.176, 0.104, 0, 0, 2.3], [0.455, 0.12, 0.082, 0, 0.004, 2.1], [0.49, 0.066, 0.062, 0, 0.008, 2]], { color: C });
+    n.rbox(0, 0.27, -0.114, 0.29, 0.32, 0.05, { color: V, bevel: 0.02, ...o });
+    n.rbox(0, 0.285, 0.114, 0.29, 0.33, 0.05, { color: V, bevel: 0.02, ...o });
+    tube(n, [[0.085, 0.178, 0.13, 0, 0, 2.6], [0.235, 0.186, 0.134, 0, 0, 2.6]], { color: V2, capTop: false, capBottom: false });
+    for (const sx of [-1, 1]) n.rbox(sx * 0.108, 0.447, 0, 0.062, 0.026, 0.235, { color: V2, bevel: 0.01 });
+    for (let i = 0; i < 4; i++) n.rbox(0, 0.395 - i * 0.034, -0.141, 0.25, 0.012, 0.006, { color: V2 });
+    for (const x of [-0.1, 0, 0.1]) {
+      n.rbox(x, 0.165, -0.162, 0.082, 0.135, 0.046, { color: mulc(V, 0.9), bevel: 0.012 });
+      h.rbox(x, 0.238, -0.162, 0.058, 0.022, 0.028, { color: BLK, bevel: 0.004 });
+    }
+    n.rbox(0.085, 0.385, -0.143, 0.1, 0.06, 0.02, { color: V, bevel: 0.008 });
+    h.rbox(0.085, 0.385, -0.155, 0.055, 0.04, 0.005, { color: B });
+    h.rbox(-0.125, 0.37, -0.125, 0.05, 0.115, 0.04, { color: BLK, bevel: 0.01 });
+    h.cyl(-0.142, 0.53, -0.125, 0.004, 0.003, 0.22, { color: BLK, seg: 5 });
+    h.cyl(0.07, 0.33, -0.146, 0.012, 0.012, 0.075, { color: [0.45, 0.1, 0.03], seg: 8, rz: Math.PI / 2 });
+    n.rbox(0, 0.27, 0.186, 0.25, 0.31, 0.1, { color: mulc(V, 0.9), bevel: 0.035, ...o });
+    n.rbox(0, 0.432, 0.172, 0.22, 0.05, 0.09, { color: V, bevel: 0.02 });
+    for (const sx of [-1, 1]) {
+      n.rbox(sx * 0.142, 0.22, 0.182, 0.05, 0.16, 0.08, { color: V, bevel: 0.02 });
+      n.rbox(sx * 0.07, 0.27, 0.24, 0.022, 0.26, 0.008, { color: V2 });
+    }
+    h.rbox(0, 0.41, 0.236, 0.11, 0.065, 0.006, { color: B });
+    n.rbox(0, 0.465, 0.13, 0.07, 0.02, 0.03, { color: V2, bevel: 0.006 });
+  });
+  // head: face mostly hidden by goggles, scarf and helmet
+  P.head = part(({ c, n, h, s }) => {
+    tube(s, [[-0.06, 0.05, 0.055, 0, 0.012], [0.0, 0.052, 0.058, 0, 0.01], [0.035, 0.066, 0.08], [0.08, 0.075, 0.092, 0, -0.004], [0.13, 0.078, 0.096], [0.18, 0.072, 0.09, 0, 0.004], [0.215, 0.045, 0.058, 0, 0.008]], { tile: 1, color: SK, seg: 16 });
+    s.prism([[-0.086, 0.125], [-0.112, 0.082], [-0.098, 0.07], [-0.086, 0.078]], -0.012, 0.012, { color: SK, bevel: 0.004, tile: 1 });
+    tube(n, [[-0.078, 0.074, 0.078, 0, 0.004, 2.2], [-0.03, 0.086, 0.09, 0, 0, 2.2], [0.02, 0.082, 0.092, 0, -0.004, 2.2], [0.062, 0.074, 0.092, 0, -0.006, 2.2]], { color: SC });
+    n.rbox(0, -0.07, -0.09, 0.13, 0.09, 0.03, { color: SC, bevel: 0.012, rx: 0.3 });
+    tube(c, [[0.104, 0.099, 0.119, 0, 0.006], [0.14, 0.101, 0.122, 0, 0.006], [0.19, 0.094, 0.114, 0, 0.008], [0.225, 0.072, 0.09, 0, 0.01], [0.243, 0.035, 0.045, 0, 0.012], [0.249, 0.004, 0.005, 0, 0.012]], { color: mulc(C, 0.92), capBottom: false, seg: 18 });
+    h.rbox(0, 0.09, -0.094, 0.152, 0.048, 0.03, { color: BLK, bevel: 0.012 });
+    for (const sx of [-1, 1]) h.rbox(sx * 0.037, 0.091, -0.11, 0.062, 0.036, 0.006, { color: LENS, bevel: 0.004 });
+    tube(h, [[0.088, 0.103, 0.124, 0, 0.006], [0.112, 0.104, 0.125, 0, 0.006]], { color: BLK, capTop: false, capBottom: false, seg: 18 });
+    for (const sx of [-1, 1]) {
+      h.rbox(sx * 0.101, 0.135, 0.012, 0.008, 0.016, 0.1, { color: BLK });
+      h.rbox(sx * 0.094, 0.082, 0.016, 0.034, 0.075, 0.062, { color: mulc(H, 0.7), bevel: 0.014 });
+      h.rbox(sx * 0.074, 0.05, -0.03, 0.006, 0.1, 0.012, { color: BLK, rz: sx * 0.22 });
+    }
+    h.rbox(0, 0.165, -0.117, 0.04, 0.04, 0.012, { color: BLK, bevel: 0.004 });
+    h.cyl(-0.085, 0.062, -0.05, 0.003, 0.003, 0.09, { color: BLK, seg: 5, rx: Math.PI / 2 - 0.2 });
+    h.sphere(-0.07, 0.05, -0.094, 0.008, 0.008, 0.008, { color: BLK, detail: 1 });
+    h.rbox(0, 0.16, 0.126, 0.07, 0.035, 0.005, { color: B });
+  });
+  P.upperArm = part(({ c, h }) => {
+    tube(c, [[0.045, 0.05, 0.056], [0.0, 0.066, 0.07], [-0.08, 0.062, 0.066], [-0.2, 0.052, 0.056], [-0.29, 0.046, 0.05], [-0.31, 0.045, 0.048]], { color: C });
+    tube(c, [[-0.118, 0.0635, 0.0675], [-0.066, 0.066, 0.07]], { color: B, capTop: false, capBottom: false });
+    h.sphere(0, 0.0, 0, 0.071, 0.07, 0.074, { color: mulc(H, 0.8), detail: 2 });
+  });
+  P.foreArm = part(({ c, n, h }) => {
+    tube(c, [[0.03, 0.047, 0.05], [-0.05, 0.05, 0.054], [-0.16, 0.043, 0.046], [-0.265, 0.035, 0.037]], { color: C });
+    h.sphere(0, 0.0, 0.046, 0.044, 0.055, 0.03, { color: mulc(H, 0.8), detail: 1 });
+    n.cyl(0, -0.262, 0, 0.04, 0.04, 0.045, { color: GLOVE, seg: 12 });
+    n.sphere(0, -0.322, 0, 0.04, 0.05, 0.03, { color: GLOVE, detail: 2 });
+    n.rbox(0, -0.352, -0.024, 0.078, 0.05, 0.046, { color: GLOVE, bevel: 0.018, rx: 0.5 });
+    n.sphere(0.036, -0.318, -0.028, 0.016, 0.03, 0.018, { color: GLOVE, detail: 1 });
+  });
+  P.thigh = part(({ c }) => {
+    tube(c, [[0.04, 0.09, 0.096], [-0.04, 0.092, 0.098], [-0.2, 0.08, 0.086], [-0.36, 0.066, 0.07], [-0.44, 0.06, 0.064]], { color: C });
+    for (const sx of [-1, 1]) c.rbox(sx * 0.08, -0.2, 0, 0.03, 0.15, 0.115, { color: C2, bevel: 0.012, ...o });
+  });
+  P.shin = part(({ c, h }) => {
+    tube(c, [[0.04, 0.062, 0.066], [-0.04, 0.062, 0.07, 0, 0.006], [-0.14, 0.06, 0.072, 0, 0.01], [-0.26, 0.05, 0.056, 0, 0.006], [-0.34, 0.048, 0.052, 0, 0.004]], { color: C });
+    h.sphere(0, -0.005, -0.05, 0.058, 0.07, 0.036, { color: mulc(H, 0.8), detail: 2 });
+    h.cyl(0, 0.035, 0, 0.067, 0.067, 0.022, { color: BLK, seg: 12, caps: false });
+    h.cyl(0, -0.075, 0, 0.066, 0.066, 0.02, { color: BLK, seg: 12, caps: false });
+    h.cyl(0, -0.375, 0, 0.058, 0.06, 0.12, { color: BOOT, seg: 12 });
+    h.rbox(0, -0.418, -0.045, 0.106, 0.1, 0.275, { color: BOOT, bevel: 0.03 });
+    h.sphere(0, -0.422, -0.16, 0.052, 0.046, 0.06, { color: mulc(BOOT, 0.85), detail: 1 });
+    h.rbox(0, -0.457, -0.045, 0.114, 0.026, 0.288, { color: [0.02, 0.02, 0.02], bevel: 0.006 });
+  });
   return P;
 }
 
@@ -152,15 +171,13 @@ export class SoldierModel {
     this.game = game;
     this.team = team;
     const parts = geoCache[team] || (geoCache[team] = buildParts(team));
+    const MATS = { c: 'cloth', n: 'nylon', h: 'gear', s: 'skin' };
     const mk = (part) => {
       const grp = new THREE.Group();
-      const c = new THREE.Mesh(part.cloth, game.mats.cloth);
-      c.castShadow = true;
-      grp.add(c);
-      if (part.gear) {
-        const gm = new THREE.Mesh(part.gear, game.mats.gear);
-        gm.castShadow = true;
-        grp.add(gm);
+      for (const k of Object.keys(part)) {
+        const m = new THREE.Mesh(part[k], game.mats[MATS[k]]);
+        m.castShadow = true;
+        grp.add(m);
       }
       return grp;
     };
@@ -206,6 +223,7 @@ export class SoldierModel {
     this.gun.castShadow = true;
     this.gun.rotation.order = 'YXZ';
     this.torso.add(this.gun);
+    setLite(this.root, !!game.lite);
     this.phase = Math.random() * 6;
     this.aimK = 0;
     this.kick = 0;
@@ -403,5 +421,92 @@ export class ModelPool {
   clear() {
     for (const c of this.corpses) this.release(c);
     this.corpses.length = 0;
+  }
+}
+
+function blobTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(0,0,0,1)');
+  gr.addColorStop(0.4, 'rgba(0,0,0,0.62)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+const _bm = new THREE.Matrix4();
+const _bs = new THREE.Vector3();
+const _bp = new THREE.Vector3();
+const _bq = new THREE.Quaternion();
+const _by = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Cheap moving shadows for the soldiers. The sun shadow map only holds the static world (it is never
+ * re-rendered), so each soldier gets a soft contact patch plus a long soft shadow stretched away from
+ * the sun; the long one disappears while the soldier stands in the shade of a building.
+ */
+export class BlobShadows {
+  constructor(game) {
+    this.game = game;
+    const quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const mk = () => {
+      const mesh = new THREE.InstancedMesh(
+        quad,
+        new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, fog: false }),
+        24,
+      );
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 1;
+      mesh.count = 0;
+      game.scene.add(mesh);
+      return mesh;
+    };
+    this.contact = mk();
+    this.cast = mk();
+    const sd = game.sky.sunDir;
+    const hl = Math.hypot(sd.x, sd.z);
+    this.sd = sd;
+    this.hx = -sd.x / hl;
+    this.hz = -sd.z / hl;
+    this.yaw = Math.atan2(this.hx, this.hz);
+    this.len = Math.min(2.4, 1.7 / (sd.y / Math.hypot(hl, sd.y)));
+    this.frame = 0;
+  }
+
+  update(dt) {
+    const g = this.game;
+    const list = [];
+    for (const c of g.combatants) if (c && c.model && c.model.root.visible) list.push(c.model);
+    for (const m of g.pool.corpses) if (m.root.visible) list.push(m);
+    let n = 0;
+    for (const m of list) {
+      if (n >= 24) break;
+      const p = m.root.position;
+      // one sun-visibility probe per frame, round-robin
+      if (list[this.frame % list.length] === m) {
+        const sd = this.sd;
+        const top = p.y + (m.dead ? 0.3 : 1.4);
+        m.sunK = g.world.blocked(p.x, top, p.z, p.x + sd.x * 60, top + sd.y * 60, p.z + sd.z * 60) ? 0 : 1;
+      }
+      this.frame++;
+      const lit = m.sunK === undefined ? 1 : m.sunK;
+      m.sunS = damp(m.sunS === undefined ? lit : m.sunS, lit, 7, dt);
+      const fy = g.world.floorAt(p.x, p.z, p.y + 0.5);
+      const fade = Math.max(0, 1 - Math.max(0, p.y - fy) / 2.5);
+      const down = !!m.dead;
+      _bm.makeScale(0.8 * fade, 1, 0.8 * fade).setPosition(p.x, fy + 0.03, p.z);
+      this.contact.setMatrixAt(n, _bm);
+      const L = this.len * (down ? 0.55 : 1) * fade * m.sunS;
+      _bm.compose(_bp.set(p.x + this.hx * L * 0.42, fy + 0.034, p.z + this.hz * L * 0.42), _bq.setFromAxisAngle(_by, this.yaw), _bs.set((down ? 1.25 : 0.66) * fade * m.sunS, 1, L));
+      this.cast.setMatrixAt(n, _bm);
+      n++;
+    }
+    this.contact.count = this.cast.count = n;
+    this.contact.instanceMatrix.needsUpdate = true;
+    this.cast.instanceMatrix.needsUpdate = true;
   }
 }

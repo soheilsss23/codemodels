@@ -57,7 +57,7 @@ export function createSky(renderer, scene, shadowSize = 2048) {
   const envRT = pmrem.fromScene(envScene, 0.03);
   uniforms.uDisc.value = 1;
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 1.05;
+  scene.environmentIntensity = 0.95;
   pmrem.dispose();
 
   const sun = new THREE.DirectionalLight(0xffe6c4, 3.7);
@@ -66,17 +66,19 @@ export function createSky(renderer, scene, shadowSize = 2048) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   const c = sun.shadow.camera;
-  c.left = -84;
-  c.right = 84;
-  c.top = 84;
-  c.bottom = -84;
-  c.near = 30;
-  c.far = 290;
+  // tight fit of the 116 m map (up to 15 m high) in light space: 158 x 108 m instead of 168 x 168
+  c.left = -80;
+  c.right = 80;
+  c.top = 61;
+  c.bottom = -49;
+  c.near = 60;
+  c.far = 240;
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.05;
+  sun.shadow.radius = 1.6;
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xdde3ea, 0xb59a72, 1.1);
+  const hemi = new THREE.HemisphereLight(0xefe6d6, 0xb59a72, 1.2);
   scene.add(hemi);
 
   scene.fog = new THREE.FogExp2(0xffffff, 0.0042);

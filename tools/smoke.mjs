@@ -605,7 +605,31 @@ function runTests() {
       seen.push(D.renderer.getPixelRatio().toFixed(2));
       if (g.fx.u.uExposure.value !== 1 || g.settings.quality !== q || g.appliedQuality !== q) ok = false;
     }
-    return { ok: ok && seen[0] === '0.75' && seen[1] === '1.00' && seen[2] === '1.00', detail: `pixel ratio ${seen.join(' / ')}` };
+    return { ok: ok && seen[0] === '0.80' && seen[1] === '1.00' && seen[2] === '1.00', detail: `pixel ratio ${seen.join(' / ')}` };
+  });
+
+  test('state: minimal preset draws through the lite path, automatic quality follows the frame rate', () => {
+    fresh();
+    g.applySettings({ ...g.settings, quality: 'minimal' });
+    g.render(1 / 60);
+    step(2);
+    const lite = g.lite === true && g.fx.lite === true && g.appliedQuality === 'minimal' && D.renderer.getPixelRatio().toFixed(2) === '0.60';
+    g.applySettings({ ...g.settings, quality: 'auto' });
+    g.render(1 / 60);
+    step(2);
+    const auto = g.settings.quality === 'auto' && g.governor.enabled === true && g.governor.level === 5 && g.appliedQuality === 'minimal'; // nearest rung to the preset in use
+    g.governor.set(0); // start from the top of the ladder
+    g.render(1 / 60);
+    const from = g.governor.level;
+    for (let i = 0; i < 240; i++) g.governor.frame(1 / 20); // a steady 20 fps
+    const to = g.governor.level;
+    g.render(1 / 60);
+    step(2);
+    const moved = to > from && g.appliedQuality === ['high', 'medium', 'medium', 'low', 'low', 'minimal', 'minimal'][to];
+    g.applySettings({ ...g.settings, quality: 'high' });
+    g.render(1 / 60);
+    step(2);
+    return { ok: lite && auto && moved && g.governor.enabled === false && g.appliedQuality === 'high', detail: `lite ${lite}, auto ${auto}, governor ${from} -> ${to}` };
   });
 
   test('state: settings apply live (field of view, sensitivity, invert Y, volume)', () => {

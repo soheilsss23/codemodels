@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { lin, mulc, TAU } from '../engine/util.js';
 import { PAL, F_NOBULLET } from './kit.js';
+import { xform } from '../engine/geo.js';
 
 const RUBBER = lin(0x1c1c1c);
 const CRATE = lin(0xead6ac);
@@ -132,67 +133,118 @@ export function container(k, x, z, ry = 0, tint = TINT.containers[0], y = 0) {
   k.col(x - hx, y, z - hz, x + hx, y + H, z + hz, 'metal');
 }
 
-function wheels(k, x, z, ry, lx, lz, r) {
+const GLASS = [0.5, 0.56, 0.62];
+const GLASS_DARK = [0.16, 0.19, 0.23];
+const SEAM = [0.03, 0.03, 0.03];
+const LAMP = lin(0xf2efe0);
+const TAIL = lin(0x8a1f1a);
+
+/**
+ * Wheel set for a vehicle modelled in its own frame (length along Z, width along X) with a builder
+ * transform. Each wheel: tyre, rim, hub; a dark arch is cut into the body side above it.
+ */
+function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill) {
   const D = k.g('dark');
   const P = k.g('paint');
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const [px, pz] = rot(x, z, sx * lx, sz * lz, ry);
-      D.cyl(px, r, pz, r, r, 0.24, { color: RUBBER, rx: Math.PI / 2, ry, seg: 12 });
-      P.cyl(px, r, pz, r * 0.55, r * 0.55, 0.26, { color: PAL.steel, rx: Math.PI / 2, ry, seg: 8 });
+  const m = xform(x, 0, z, 0, ry + Math.PI / 2);
+  D.setTransform(m);
+  P.setTransform(m);
+  const R = r + 0.09;
+  for (const sz of [-1, 1]) {
+    for (const sx of [-1, 1]) {
+      D.cyl(sx * hw, r, sz * zs, r, r, 0.24, { color: RUBBER, rz: Math.PI / 2, seg: 14, tile: 0.6 });
+      P.cyl(sx * (hw + 0.012), r, sz * zs, r * 0.6, r * 0.6, 0.24, { color: PAL.steel, rz: Math.PI / 2, seg: 10, tile: 0.6 });
+      D.cyl(sx * (hw + 0.02), r, sz * zs, r * 0.2, r * 0.2, 0.24, { color: PAL.dark, rz: Math.PI / 2, seg: 6 });
+      const prof = [[sz * zs + R, sill], [sz * zs + R, r]];
+      for (let i = 1; i < 8; i++) {
+        const a = (i / 8) * Math.PI;
+        prof.push([sz * zs + Math.cos(a) * R, r + Math.sin(a) * R]);
+      }
+      prof.push([sz * zs - R, r], [sz * zs - R, sill]);
+      D.prism(prof, sx * (bodyHW - 0.004), sx * (bodyHW + 0.006), { color: SEAM, bevel: 0, tile: 2 });
     }
   }
+  D.setTransform(null);
+  P.setTransform(null);
 }
 
+/** Sedan: profile-extruded body, cabin and glass, lights, bumpers, mirrors, door seams. */
 export function car(k, x, z, ry = 0, tint = TINT.cars[0]) {
   const P = k.g('paint');
   const D = k.g('dark');
-  wheels(k, x, z, ry, 1.38, 0.8, 0.34);
-  P.frustum(x, 0.3, z, 4.3, 1.78, 4.24, 1.72, 0.52, { color: tint, ry, tile: 2 });
-  const [cx, cz] = rot(x, z, -0.2, 0, ry);
-  k.g('glass').frustum(cx, 0.82, cz, 2.3, 1.62, 1.66, 1.34, 0.46, { color: [0.6, 0.66, 0.72], ry });
-  P.rbox(cx, 1.32, cz, 1.7, 0.08, 1.38, { color: tint, ry });
+  const G = k.g('glass');
+  const m = xform(x, 0, z, 0, ry + Math.PI / 2);
+  P.setTransform(m);
+  D.setTransform(m);
+  G.setTransform(m);
+  const HW = 0.89;
+  P.prism([[-2.1, 0.28], [-2.15, 0.45], [-2.13, 0.8], [-1.98, 0.92], [1.02, 0.93], [1.9, 0.8], [2.13, 0.66], [2.15, 0.44], [2.1, 0.28]], -HW, HW, { color: tint, bevel: 0.05, tile: 2, crease: 0.9 });
+  P.prism([[-1.5, 0.9], [-1.02, 1.4], [0.42, 1.42], [1.08, 0.9]], -0.77, 0.77, { color: tint, bevel: 0.05, tile: 2, crease: 0.9 });
+  // glass: side windows (front / rear), windscreen, rear window
   for (const sx of [-1, 1]) {
-    const [px, pz] = rot(x, z, sx * 2.16, 0, ry);
-    D.rbox(px, 0.42, pz, 0.14, 0.2, 1.8, { color: PAL.dark, ry });
+    G.prism([[-0.12, 0.98], [-0.12, 1.335], [0.36, 1.35], [0.9, 0.98]], sx * 0.772, sx * 0.782, { color: GLASS, bevel: 0.001, tile: 2 });
+    G.prism([[-1.3, 0.98], [-0.98, 1.315], [-0.2, 1.335], [-0.2, 0.98]], sx * 0.772, sx * 0.782, { color: GLASS, bevel: 0.001, tile: 2 });
+    P.rbox(sx * 0.95, 0.99, 0.86, 0.1, 0.07, 0.14, { color: tint, bevel: 0.02 });
+    for (const zz of [0.42, -0.62]) P.box(sx * (HW + 0.001), 0.6, zz, 0.004, 0.56, 0.012, { color: SEAM, tile: 2 });
+    for (const zz of [0.0, -1.02]) P.rbox(sx * (HW + 0.008), 0.82, zz, 0.016, 0.03, 0.12, { color: PAL.steel, bevel: 0.005 });
+    P.rbox(sx * (HW + 0.004), 0.52, -0.1, 0.012, 0.03, 2.5, { color: mulc(tint, 0.55), bevel: 0.004 });
   }
-  for (const lz of [-0.62, 0.62]) {
-    const [px, pz] = rot(x, z, 2.13, lz, ry);
-    P.rbox(px, 0.66, pz, 0.06, 0.13, 0.34, { color: lin(0xf2efe0), ry });
-    const [qx, qz] = rot(x, z, -2.13, lz, ry);
-    P.rbox(qx, 0.68, qz, 0.06, 0.11, 0.3, { color: lin(0x8a1f1a), ry });
+  G.prism([[1.1, 0.94], [0.45, 1.43], [0.41, 1.4], [1.05, 0.94]], -0.7, 0.7, { color: GLASS, bevel: 0.001, tile: 2 });
+  G.prism([[-1.52, 0.94], [-1.04, 1.41], [-1.0, 1.38], [-1.47, 0.94]], -0.7, 0.7, { color: GLASS, bevel: 0.001, tile: 2 });
+  // bumpers, grille, plates, lights
+  D.rbox(0, 0.42, 2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
+  D.rbox(0, 0.42, -2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
+  D.rbox(0, 0.6, 2.15, 0.86, 0.12, 0.03, { color: SEAM, bevel: 0.01 });
+  P.rbox(0, 0.44, 2.235, 0.42, 0.1, 0.01, { color: LAMP });
+  P.rbox(0, 0.6, -2.17, 0.42, 0.1, 0.01, { color: LAMP });
+  for (const sx of [-1, 1]) {
+    P.rbox(sx * 0.62, 0.68, 2.13, 0.36, 0.12, 0.06, { color: LAMP, bevel: 0.02 });
+    P.rbox(sx * 0.64, 0.74, -2.13, 0.34, 0.1, 0.05, { color: TAIL, bevel: 0.02 });
   }
+  P.setTransform(null);
+  D.setTransform(null);
+  G.setTransform(null);
+  wheels(k, x, z, ry, 1.38, 0.8, 0.34, HW, 0.27);
   const hx = half(2.15, 0.89, ry);
   const hz = half(0.89, 2.15, ry);
   k.col(x - hx, 0, z - hz, x + hx, 1.36, z + hz, 'metal');
 }
 
+/** Pickup truck: long hood, single cab, cargo bed with walls and tailgate. */
 export function pickup(k, x, z, ry = 0, tint = TINT.cars[4]) {
   const P = k.g('paint');
   const D = k.g('dark');
-  wheels(k, x, z, ry, 1.6, 0.84, 0.4);
-  P.frustum(x, 0.4, z, 5.0, 1.86, 4.96, 1.8, 0.56, { color: tint, ry, tile: 2 });
-  const [cx, cz] = rot(x, z, 0.55, 0, ry);
-  k.g('glass').frustum(cx, 0.96, cz, 1.75, 1.68, 1.45, 1.5, 0.5, { color: [0.6, 0.66, 0.72], ry });
-  P.rbox(cx, 1.5, cz, 1.5, 0.08, 1.54, { color: tint, ry });
-  // cargo bed walls
-  const bw = { color: tint, ry, tile: 2 };
-  for (const sz of [-1, 1]) {
-    const [px, pz] = rot(x, z, -1.5, sz * 0.86, ry);
-    P.rbox(px, 1.2, pz, 1.9, 0.48, 0.08, bw);
-  }
-  {
-    const [px, pz] = rot(x, z, -2.44, 0, ry);
-    P.rbox(px, 1.2, pz, 0.08, 0.48, 1.8, bw);
-  }
+  const G = k.g('glass');
+  const m = xform(x, 0, z, 0, ry + Math.PI / 2);
+  P.setTransform(m);
+  D.setTransform(m);
+  G.setTransform(m);
+  const HW = 0.93;
+  P.prism([[-2.44, 0.4], [-2.5, 0.62], [-2.5, 1.0], [1.6, 1.02], [2.32, 0.98], [2.5, 0.82], [2.5, 0.52], [2.44, 0.4]], -HW, HW, { color: tint, bevel: 0.05, tile: 2, crease: 0.9 });
+  P.prism([[-0.08, 1.0], [0.04, 1.68], [1.05, 1.7], [1.72, 1.0]], -0.85, 0.85, { color: tint, bevel: 0.05, tile: 2, crease: 0.9 });
   for (const sx of [-1, 1]) {
-    const [px, pz] = rot(x, z, sx * 2.5, 0, ry);
-    D.rbox(px, 0.5, pz, 0.14, 0.22, 1.88, { color: PAL.dark, ry });
+    G.prism([[0.12, 1.08], [0.19, 1.6], [0.98, 1.62], [1.5, 1.08]], sx * 0.852, sx * 0.862, { color: GLASS, bevel: 0.001, tile: 2 });
+    P.rbox(sx * 1.02, 1.12, 1.5, 0.1, 0.09, 0.16, { color: tint, bevel: 0.02 });
+    P.box(sx * (HW + 0.001), 0.72, 0.82, 0.004, 0.56, 0.012, { color: SEAM, tile: 2 });
+    P.rbox(sx * (HW + 0.008), 0.9, 0.36, 0.016, 0.03, 0.12, { color: PAL.steel, bevel: 0.005 });
+    // bed walls
+    P.rbox(sx * 0.89, 1.17, -1.28, 0.08, 0.3, 2.36, { color: tint, bevel: 0.02, tile: 2 });
   }
-  for (const lz of [-0.66, 0.66]) {
-    const [px, pz] = rot(x, z, 2.47, lz, ry);
-    P.rbox(px, 0.78, pz, 0.06, 0.14, 0.34, { color: lin(0xf2efe0), ry });
+  G.prism([[1.73, 1.04], [1.07, 1.71], [1.03, 1.68], [1.68, 1.04]], -0.77, 0.77, { color: GLASS, bevel: 0.001, tile: 2 });
+  G.prism([[-0.09, 1.06], [0.03, 1.66], [0.07, 1.63], [-0.05, 1.06]], -0.72, 0.72, { color: GLASS_DARK, bevel: 0.001, tile: 2 });
+  P.rbox(0, 1.17, -2.46, 1.7, 0.3, 0.08, { color: tint, bevel: 0.02, tile: 2 });
+  D.rbox(0, 1.025, -1.28, 1.7, 0.01, 2.3, { color: SEAM });
+  D.rbox(0, 0.5, 2.52, 1.9, 0.22, 0.12, { color: PAL.dark, bevel: 0.04 });
+  D.rbox(0, 0.5, -2.52, 1.9, 0.22, 0.12, { color: PAL.dark, bevel: 0.04 });
+  D.rbox(0, 0.78, 2.5, 1.0, 0.2, 0.03, { color: SEAM, bevel: 0.01 });
+  for (const sx of [-1, 1]) {
+    P.rbox(sx * 0.68, 0.84, 2.48, 0.34, 0.14, 0.06, { color: LAMP, bevel: 0.02 });
+    P.rbox(sx * 0.76, 0.86, -2.52, 0.16, 0.22, 0.04, { color: TAIL, bevel: 0.015 });
   }
+  P.setTransform(null);
+  D.setTransform(null);
+  G.setTransform(null);
+  wheels(k, x, z, ry, 1.6, 0.84, 0.4, HW, 0.39);
   const hx = half(2.5, 0.93, ry);
   const hz = half(0.93, 2.5, ry);
   k.col(x - hx, 0, z - hz, x + hx, 1.54, z + hz, 'metal');
@@ -430,6 +482,7 @@ export function hangLamp(k, x, z, top, drop = 1.2, power = 16) {
   const light = new THREE.PointLight(0xffd9a6, power, 17, 2);
   light.position.set(x, y - 0.25, z);
   k.extras.push(light);
+  k.lamps.push(light);
 }
 
 /** Wall-mounted air conditioner: f = wall face ({dir, ox, oz, L, sign}), u along the wall, v = height. */

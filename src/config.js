@@ -67,9 +67,22 @@ export const NAMES = {
   red: ['Varga', 'Kessler', 'Dragan', 'Moreau', 'Sokolov', 'Rook', 'Castell', 'Brandt'],
 };
 
-export const DEFAULT_SETTINGS = { sens: 1.0, fov: 80, volume: 0.8, quality: 'high', invertY: false, showFps: false };
+export const DEFAULT_SETTINGS = { sens: 1.0, fov: 80, volume: 0.8, quality: 'auto', invertY: false, showFps: true };
 export const QUALITY = {
-  low: { pixelRatio: 0.75, shadow: 1024, samples: 0, bloom: false, tex: 0.5, ao: 0, aoScale: 0.5, aoSamples: 8 },
-  medium: { pixelRatio: 1.0, shadow: 2048, samples: 2, bloom: true, tex: 1, ao: 1, aoScale: 0.5, aoSamples: 8 },
-  high: { pixelRatio: 1.0, shadow: 4096, samples: 4, bloom: true, tex: 1, ao: 2, aoScale: 1, aoSamples: 16 },
+  // "lite": Lambert materials, no post-processing, no point lights (software renderers / very weak GPUs)
+  minimal: { pixelRatio: 0.6, shadow: 1024, samples: 0, bloom: false, tex: 0.5, ao: 0, aoScale: 0.5, aoSamples: 8, lite: true, lamps: 0, flashes: 0 },
+  low: { pixelRatio: 0.8, shadow: 1024, samples: 0, bloom: false, tex: 0.5, ao: 0, aoScale: 0.5, aoSamples: 8, lite: false, lamps: 2, flashes: 1 },
+  medium: { pixelRatio: 1.0, shadow: 2048, samples: 2, bloom: true, tex: 1, ao: 1, aoScale: 0.5, aoSamples: 8, lite: false, lamps: 4, flashes: 2 },
+  high: { pixelRatio: 1.0, shadow: 4096, samples: 4, bloom: true, tex: 1, ao: 2, aoScale: 1, aoSamples: 16, lite: false, lamps: 6, flashes: 3 },
 };
+// Automatic quality ladder, best first: [preset, extra render-scale factor]. The governor walks it
+// until the frame rate holds; see engine/governor.js.
+export const LADDER = [
+  ['high', 1],
+  ['medium', 1],
+  ['medium', 0.85],
+  ['low', 1],
+  ['low', 0.7],
+  ['minimal', 1],
+  ['minimal', 0.6],
+];

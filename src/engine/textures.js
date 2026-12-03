@@ -156,11 +156,11 @@ const RECIPES = {
       const n3 = fbm(u, v, 16, 4, 43);
       const crack = smoothstep(0.94, 0.99, ridged(u, v, 4, 5, 44)) * smoothstep(0.4, 0.6, fbm(u, v, 3, 2, 45));
       const patch = smoothstep(0.62, 0.66, fbm(u, v, 3, 3, 46));
-      const b = 104 + (n1 - 0.5) * 22 + (n2 - 0.5) * 22 + (n3 - 0.5) * 12 - crack * 40 - patch * 14;
+      const b = 100 + (n1 - 0.5) * 22 + (n2 - 0.5) * 22 + (n3 - 0.5) * 12 - crack * 40 - patch * 14;
       p.h = 0.5 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.2 - crack * 0.6;
-      p.r = b * 0.97;
+      p.r = b * 1.02;
       p.g = b * 0.99;
-      p.b = b * 1.03;
+      p.b = b * 0.94;
       p.rough = 0.9 - patch * 0.15;
       p.metal = 0;
     },
@@ -310,17 +310,32 @@ const RECIPES = {
       p.metal = 0;
     },
   },
+  // cordura / ballistic nylon weave for vests, pouches, packs, gloves
+  nylon: {
+    size: 256,
+    normal: 5,
+    shade(u, v, p) {
+      const wv = Math.sin(u * TAU * 64) * Math.sin(v * TAU * 64);
+      const n = fbm(u, v, 8, 4, 141);
+      const n2 = fbm(u, v, 64, 2, 142);
+      const b = 214 + wv * 16 + (n - 0.5) * 30 + (n2 - 0.5) * 14;
+      p.r = p.g = p.b = b;
+      p.h = 0.5 + wv * 0.45 + (n2 - 0.5) * 0.15;
+      p.rough = 0.86;
+      p.metal = 0;
+    },
+  },
   gun: {
     size: 256,
-    normal: 2.5,
+    normal: 1.4,
     shade(u, v, p) {
       const n1 = fbm(u, v, 6, 4, 131);
-      const n2 = fbm(u, v, 96, 2, 132);
-      const scr = smoothstep(0.93, 0.99, ridged2(u, v, 8, 64, 2, 133));
-      const b = 214 + (n2 - 0.5) * 26 + (n1 - 0.5) * 22 - scr * 40;
+      const n2 = fbm(u, v, 48, 2, 132);
+      const scr = smoothstep(0.95, 0.995, ridged2(u, v, 6, 40, 2, 133));
+      const b = 218 + (n2 - 0.5) * 10 + (n1 - 0.5) * 20 - scr * 30;
       p.r = p.g = p.b = b * 0.98;
-      p.h = 0.5 + (n2 - 0.5) * 0.15 - scr * 0.3;
-      p.rough = 0.46 + (n1 - 0.5) * 0.3 + scr * 0.25;
+      p.h = 0.5 + (n2 - 0.5) * 0.08 - scr * 0.25;
+      p.rough = 0.5 + (n1 - 0.5) * 0.25 + scr * 0.2;
       p.metal = 1;
     },
   },

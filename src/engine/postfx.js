@@ -1,5 +1,7 @@
-// Post-processing: HDR scene -> ground-truth ambient occlusion -> viewmodel layer -> bloom -> filmic grade
-// (ACES, vignette, grain, damage). AO and bloom are optional (quality levels).
+// Post-processing: HDR scene -> ambient occlusion (reconstructed from the depth buffer) -> viewmodel
+// layer -> bloom -> filmic grade (ACES, vignette, grain, damage). AO and bloom are optional (quality
+// levels). The sun shadow map is static: it is rendered on request only, never per frame.
+// "lite" mode skips the composer and draws straight to the canvas (software renderers, very weak GPUs).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -7,28 +9,49 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
-/** GTAO that ignores everything which has no solid depth: sky, sprites, particles, decals, cut-outs. */
+/**
+ * GTAO that reads the depth buffer of the scene pass, so it needs no second scene render (normals are
+ * reconstructed from depth). The result is blended onto the scene buffer in place: no copy pass.
+ */
 class AOPass extends GTAOPass {
-  constructor(scene, camera, w, h, scale, aoParameters, pdParameters) {
-    super(scene, camera, Math.max(2, Math.round(w * scale)), Math.max(2, Math.round(h * scale)), undefined, aoParameters, pdParameters);
+  constructor(camera, w, h, scale, aoParameters, pdParameters) {
+    const placeholder = new THREE.DepthTexture(2, 2);
+    super(null, camera, Math.max(2, Math.round(w * scale)), Math.max(2, Math.round(h * scale)), { depthTexture: placeholder }, aoParameters, pdParameters);
     this.scale = scale;
+    this.needsSwap = false;
+    this._placeholder = placeholder;
+    this._depth = placeholder;
   }
 
   setSize(w, h) {
     super.setSize(Math.max(2, Math.round(w * this.scale)), Math.max(2, Math.round(h * this.scale)));
   }
 
-  _overrideVisibility() {
-    const cache = this._visibilityCache;
-    this.scene.traverse((o) => {
-      if (!o.visible || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
-      const m = o.material;
-      const skip = o.isPoints || o.isLine || o.isSprite || !m || m.transparent || m.alphaTest > 0 || m.isShaderMaterial || m.depthWrite === false || m.side === THREE.DoubleSide;
-      if (skip) {
-        o.visible = false;
-        cache.push(o);
-      }
-    });
+  render(renderer, writeBuffer, readBuffer) {
+    const d = readBuffer.depthTexture;
+    if (d && d !== this._depth) {
+      this._depth = d;
+      this.gtaoMaterial.uniforms.tDepth.value = d;
+      this.pdMaterial.uniforms.tDepth.value = d;
+    }
+    const cam = this.camera;
+    const u = this.gtaoMaterial.uniforms;
+    u.cameraNear.value = cam.near;
+    u.cameraFar.value = cam.far;
+    u.cameraProjectionMatrix.value.copy(cam.projectionMatrix);
+    u.cameraProjectionMatrixInverse.value.copy(cam.projectionMatrixInverse);
+    u.cameraWorldMatrix.value.copy(cam.matrixWorld);
+    this._renderPass(renderer, this.gtaoMaterial, this.gtaoRenderTarget, 0xffffff, 1.0);
+    this.pdMaterial.uniforms.cameraProjectionMatrixInverse.value.copy(cam.projectionMatrixInverse);
+    this._renderPass(renderer, this.pdMaterial, this.pdRenderTarget, 0xffffff, 1.0);
+    this.blendMaterial.uniforms.intensity.value = this.blendIntensity;
+    this.blendMaterial.uniforms.tDiffuse.value = this.pdRenderTarget.texture;
+    this._renderPass(renderer, this.blendMaterial, readBuffer);
+  }
+
+  dispose() {
+    super.dispose();
+    this._placeholder.dispose();
   }
 }
 
@@ -79,10 +102,33 @@ const FinalShader = {
 };
 
 export class PostFX {
-  constructor(renderer, scene, camera, viewScene, viewCamera, { samples = 4, bloom = true, ao = 0, aoScale = 1, aoSamples = 16 } = {}) {
+  constructor(renderer, scene, camera, viewScene, viewCamera, { samples = 4, bloom = true, ao = 0, aoScale = 1, aoSamples = 16, lite = false } = {}) {
     this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.viewScene = viewScene;
+    this.viewCamera = viewCamera;
+    this.lite = lite;
+    // uniform objects shared with the game (this.u.uDamage.value = ...)
+    this.u = {
+      uTime: { value: 0 },
+      uExposure: { value: 1.0 },
+      uVignette: { value: 0.32 },
+      uGrain: { value: 0.022 },
+      uDamage: { value: 0 },
+      uDesat: { value: 0 },
+      uFlash: { value: 0 },
+      uAds: { value: 0 },
+      uChroma: { value: 0.004 },
+    };
+    renderer.shadowMap.autoUpdate = false;
+    if (lite) {
+      this.viewPass = { enabled: false };
+      return;
+    }
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples });
+    // depth texture: the AO pass reads it instead of rendering the scene a second time
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(size.x, size.y) });
     this.composer = new EffectComposer(renderer, rt);
     this.worldPass = new RenderPass(scene, camera);
     this.viewPass = new RenderPass(viewScene, viewCamera);
@@ -92,9 +138,10 @@ export class PostFX {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.26, 0.55, 1.2);
     this.bloom.enabled = bloom;
     this.final = new ShaderPass(FinalShader);
+    for (const k of Object.keys(this.u)) this.final.uniforms[k] = this.u[k];
     this.ao = null;
     if (ao > 0) {
-      this.ao = new AOPass(scene, camera, size.x, size.y, aoScale, { radius: 0.75, distanceExponent: 1.6, thickness: 1.0, distanceFallOff: 1.0, scale: 1.25, samples: aoSamples, screenSpaceRadius: false }, { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: aoSamples });
+      this.ao = new AOPass(camera, size.x, size.y, aoScale, { radius: 0.75, distanceExponent: 1.6, thickness: 1.0, distanceFallOff: 1.0, scale: 1.25, samples: aoSamples, screenSpaceRadius: false }, { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: aoSamples });
       this.ao.blendIntensity = 0.85;
     }
     this.composer.addPass(this.worldPass);
@@ -102,24 +149,39 @@ export class PostFX {
     this.composer.addPass(this.viewPass);
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.final);
-    this.u = this.final.uniforms;
   }
 
   setSize(w, h, pixelRatio) {
+    if (this.lite) return;
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(w, h);
   }
 
+  /** The sun never moves and the world is static: re-render the shadow map on request only. */
+  requestShadow() {
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
   render(dt, time) {
     this.u.uTime.value = time;
-    // one shadow-map update per frame, not one per scene render (the AO pass renders the scene again)
-    const sm = this.renderer.shadowMap;
-    sm.autoUpdate = false;
-    sm.needsUpdate = true;
+    if (this.lite) {
+      const r = this.renderer;
+      r.setRenderTarget(null);
+      r.autoClear = true;
+      r.render(this.scene, this.camera);
+      if (this.viewPass.enabled) {
+        r.autoClear = false;
+        r.clearDepth();
+        r.render(this.viewScene, this.viewCamera);
+        r.autoClear = true;
+      }
+      return;
+    }
     this.composer.render(dt);
   }
 
   dispose() {
+    if (this.lite) return;
     this.composer.dispose();
     this.bloom.dispose();
     if (this.ao) this.ao.dispose();

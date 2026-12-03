@@ -29,22 +29,35 @@ export function buildLevel(scene, mats) {
   road(4.5, -3.5, 54, 3.5);
   k.g('paving').boxB(-15, -0.1, -11, 15, 0.035, 11, { tile: 3 });
   roadRects.push([-15, -11, 15, 11]);
-  const walk = (x0, z0, x1, z1) => {
+  // sidewalk with a raised kerb stone along the road edge (e / w / n / s)
+  const walk = (x0, z0, x1, z1, edge) => {
     k.g('paving').boxB(x0, -0.1, z0, x1, 0.12, z1, { tile: 3 });
     k.col(x0, 0, z0, x1, 0.12, z1, 'concrete');
     roadRects.push([x0, z0, x1, z1]);
+    const c = { color: lin(0xd6d0c2), tile: 2 };
+    if (edge === 'e') k.g('concrete').boxB(x1 - 0.16, 0, z0, x1 + 0.02, 0.135, z1, c);
+    else if (edge === 'w') k.g('concrete').boxB(x0 - 0.02, 0, z0, x0 + 0.16, 0.135, z1, c);
+    else if (edge === 's') k.g('concrete').boxB(x0, 0, z1 - 0.16, x1, 0.135, z1 + 0.02, c);
+    else k.g('concrete').boxB(x0, 0, z0 - 0.02, x1, 0.135, z0 + 0.16, c);
   };
-  walk(-6.5, -44, -4.5, -11);
-  walk(4.5, -44, 6.5, -11);
-  walk(-6.5, 11, -4.5, 44);
-  walk(4.5, 11, 6.5, 44);
-  walk(-54, -5, -15, -3.5);
-  walk(-54, 3.5, -15, 5);
-  walk(15, -5, 54, -3.5);
-  walk(15, 3.5, 54, 5);
+  walk(-6.5, -44, -4.5, -11, 'e');
+  walk(4.5, -44, 6.5, -11, 'w');
+  walk(-6.5, 11, -4.5, 44, 'e');
+  walk(4.5, 11, 6.5, 44, 'w');
+  walk(-54, -5, -15, -3.5, 's');
+  walk(-54, 3.5, -15, 5, 'n');
+  walk(15, -5, 54, -3.5, 's');
+  walk(15, 3.5, 54, 5, 'n');
   const line = k.g('line');
   for (let z = -44; z < 44; z += 4) if (Math.abs(z) > 12) line.boxB(-0.08, 0.02, z, 0.08, 0.028, z + 2, { tile: 1 });
   for (let x = -52; x < 52; x += 4) if (Math.abs(x) > 16) line.boxB(x, 0.02, -0.08, x + 2, 0.028, 0.08, { tile: 1 });
+  // zebra crossings and stop lines around the plaza
+  for (const s of [-1, 1]) {
+    for (let i = -4; i <= 4; i++) line.boxB(i * 0.95 - 0.25, 0.02, s * 12.8 - 1.3, i * 0.95 + 0.25, 0.028, s * 12.8 + 1.3, { tile: 1 });
+    line.boxB(-4.3, 0.02, s * 15 - 0.17, 4.3, 0.028, s * 15 + 0.17, { tile: 1 });
+    for (let i = -3; i <= 3; i++) line.boxB(s * 17.2 - 1.3, 0.02, i * 0.95 - 0.25, s * 17.2 + 1.3, 0.028, i * 0.95 + 0.25, { tile: 1 });
+    line.boxB(s * 19.4 - 0.17, 0.02, -3.3, s * 19.4 + 0.17, 0.028, 3.3, { tile: 1 });
+  }
 
   // ---------------------------------------------------------------- perimeter
   const pw = (x0, z0, x1, z1) => {
@@ -80,6 +93,26 @@ export function buildLevel(scene, mats) {
   B(6.5, 13, 28, 28, 11, { mat: 'concrete', tint: PAL.sand, doors: [{ face: 'w', at: 7.5, kind: 'shop' }, { face: 'n', at: 10 }] });
   B(6.5, 34, 28, 44, 7, { tint: PAL.ochre, doors: [{ face: 's', at: 10 }, { face: 'w', at: 5, kind: 'shop' }] });
   B(32, 34, 52, 48, 8, { tint: PAL.white, doors: [{ face: 's', at: 10 }, { face: 'w', at: 7 }] });
+
+  // ---------------------------------------------------------------- wind-blown sand banked against the walls
+  for (const [x0, z0, x1, z1] of BUILDINGS) {
+    const sand = k.g('sand');
+    for (const [ax, az, bx, bz, nx, nz] of [[x0, z1, x1, z1, 0, 1], [x0, z0, x1, z0, 0, -1], [x1, z0, x1, z1, 1, 0], [x0, z0, x0, z1, -1, 0]]) {
+      const n = rng.int(1, 3);
+      const L = Math.hypot(bx - ax, bz - az);
+      for (let i = 0; i < n; i++) {
+        const t = rng.range(0.15, 0.85);
+        const len = rng.range(0.9, 2.6);
+        const dep = rng.range(0.45, 1.0);
+        if (L < len * 1.4) continue;
+        const cx = ax + (bx - ax) * t + nx * dep * 0.25;
+        const cz = az + (bz - az) * t + nz * dep * 0.25;
+        const fy = world.floorAt(cx, cz, 0.6);
+        const a = len / 2;
+        sand.sphere(cx, fy - 0.02, cz, nx ? dep : a, rng.range(0.1, 0.24), nx ? a : dep, { detail: 1, uvScale: 2 });
+      }
+    }
+  }
 
   // ---------------------------------------------------------------- wall details (AC units, cables, lamps)
   const facesOf = (x0, z0, x1, z1) => [
@@ -346,7 +379,7 @@ export function buildLevel(scene, mats) {
     [-46, -32], [-46, 32], [42, -33], [42, 31], [0, -47], [0, 47], [-20, 47], [20, 47], [-20, -47], [20, -47],
   ].map(([x, z]) => ({ x, z }));
 
-  return { group, world, nav, spawns, hotspots, bounds: BOUNDS };
+  return { group, world, nav, spawns, hotspots, bounds: BOUNDS, lamps: k.lamps };
 }
 
 export { THREE };

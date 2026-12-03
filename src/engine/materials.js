@@ -1,93 +1,206 @@
 // Material library. World materials are MeshStandardMaterial with baked PBR maps plus a small shader
-// injection that adds world-space macro variation (hides tiling) and ground grime on walls.
+// injection that adds world-space macro variation (hides tiling) and ground grime on walls. The
+// variation comes from one tiling noise texture (a texture fetch per effect instead of per-pixel
+// hashing). Every lit material also has a "lite" twin (MeshLambertMaterial, colour map only) for
+// software renderers and very weak GPUs; setLite() swaps a whole scene between the two sets.
 import * as THREE from 'three';
 import { skyVisify } from './skyvis.js';
 
 const NOISE = /* glsl */ `
-float wHash(vec3 p){ p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float wNoise(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f*f*(3.0-2.0*f);
-  return mix(mix(mix(wHash(i), wHash(i+vec3(1.,0.,0.)), f.x), mix(wHash(i+vec3(0.,1.,0.)), wHash(i+vec3(1.,1.,0.)), f.x), f.y),
-             mix(mix(wHash(i+vec3(0.,0.,1.)), wHash(i+vec3(1.,0.,1.)), f.x), mix(wHash(i+vec3(0.,1.,1.)), wHash(i+vec3(1.,1.,1.)), f.x), f.y), f.z); }
+uniform sampler2D uNoiseTex;
+#define WNOISE(x) texture2D(uNoiseTex, (x).xz * 0.125 + (x).y * vec2(0.12, 0.07))
 `;
 const MACRO = /* glsl */ `
-{ float macro = wNoise(vWPos * 0.13) * 0.6 + wNoise(vWPos * 0.47) * 0.4;
-  diffuseColor.rgb *= mix(0.74, 1.15, macro); }
+{ vec4 mn = WNOISE(vWPos * 0.13);
+  diffuseColor.rgb *= mix(0.74, 1.15, mn.r * 0.6 + mn.g * 0.4); }
 `;
 const STREAKS = /* glsl */ `
 { float wall = 1.0 - smoothstep(0.3, 0.7, abs(vWNrm.y));
-  float st = wNoise(vWPos * vec3(2.3, 0.16, 2.3)) * 0.65 + wNoise(vWPos * vec3(7.0, 0.45, 7.0)) * 0.35;
-  float streak = smoothstep(0.5, 0.8, st) * wall * smoothstep(0.4, 1.6, vWPos.y) * smoothstep(12.0, 4.0, vWPos.y);
+  vec4 sn = WNOISE(vWPos * vec3(2.3, 0.16, 2.3));
+  float streak = smoothstep(0.5, 0.8, sn.r * 0.65 + sn.b * 0.35) * wall * smoothstep(0.4, 1.6, vWPos.y) * smoothstep(12.0, 4.0, vWPos.y);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.56, 0.52), streak * 0.8); }
 `;
 const WET = /* glsl */ `
-{ float wet = smoothstep(0.6, 0.76, wNoise(vWPos * 0.21 + 3.7) * 0.6 + wNoise(vWPos * 0.9) * 0.4) * step(0.5, vWNrm.y);
-  roughnessFactor = mix(roughnessFactor, 0.2, wet * 0.85);
-  diffuseColor.rgb *= 1.0 - 0.38 * wet; }
+{ vec4 wn = WNOISE(vWPos * 0.21 + 3.7);
+  float wet = smoothstep(0.66, 0.8, wn.r * 0.6 + wn.b * 0.4) * step(0.5, vWNrm.y);
+  roughnessFactor = mix(roughnessFactor, 0.38, wet * 0.8);
+  diffuseColor.rgb *= 1.0 - 0.32 * wet; }
+`;
+const WET_LITE = /* glsl */ `
+{ vec4 wn = WNOISE(vWPos * 0.21 + 3.7);
+  float wet = smoothstep(0.66, 0.8, wn.r * 0.6 + wn.b * 0.4) * step(0.5, vWNrm.y);
+  diffuseColor.rgb *= 1.0 - 0.32 * wet; }
 `;
 const GRIME = /* glsl */ `
-{ float gr = smoothstep(1.7, 0.0, vWPos.y) * (0.2 + 0.7 * wNoise(vWPos * vec3(0.8, 0.22, 0.8)));
+{ float gr = smoothstep(1.7, 0.0, vWPos.y) * (0.2 + 0.7 * WNOISE(vWPos * vec3(0.8, 0.22, 0.8)).r);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.52, 0.44), gr); }
 `;
 
-export function worldMaterial(tex, o = {}) {
-  const grime = o.grime !== false;
-  const wet = !!o.wet;
-  const params = { map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.orm, metalnessMap: tex.orm, roughness: 1, metalness: 1, vertexColors: true };
-  for (const k of Object.keys(o)) if (k !== 'grime' && k !== 'wet') params[k] = o[k];
-  const m = new THREE.MeshStandardMaterial(params);
+let noiseTex = null;
+/** Tiling value noise: R = 8 cells, G = 16, B = 32, A = 8 (decorrelated). Shared by every world material. */
+function noiseTexture(size = 128) {
+  if (noiseTex) return noiseTex;
+  let s = 0x2f6e2b1;
+  const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const lattice = (n) => {
+    const a = new Float32Array(n * n);
+    for (let i = 0; i < a.length; i++) a[i] = rnd();
+    return a;
+  };
+  const sample = (lat, n, x, y) => {
+    const fx = x * n;
+    const fy = y * n;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    let tx = fx - ix;
+    let ty = fy - iy;
+    tx = tx * tx * (3 - 2 * tx);
+    ty = ty * ty * (3 - 2 * ty);
+    const x0 = ix % n;
+    const x1 = (ix + 1) % n;
+    const y0 = iy % n;
+    const y1 = (iy + 1) % n;
+    const a = lat[y0 * n + x0];
+    const b = lat[y0 * n + x1];
+    const c = lat[y1 * n + x0];
+    const d = lat[y1 * n + x1];
+    return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+  };
+  const ch = [
+    [lattice(8), lattice(16)],
+    [lattice(16), lattice(32)],
+    [lattice(32), lattice(64)],
+    [lattice(8), lattice(16)],
+  ];
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      for (let c = 0; c < 4; c++) {
+        const [a, b] = ch[c];
+        const na = Math.round(Math.sqrt(a.length));
+        const nb = Math.round(Math.sqrt(b.length));
+        const v = 0.65 * sample(a, na, x / size, y / size) + 0.35 * sample(b, nb, x / size, y / size);
+        data[(y * size + x) * 4 + c] = Math.round(v * 255);
+      }
+    }
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.colorSpace = THREE.NoColorSpace;
+  t.needsUpdate = true;
+  noiseTex = t;
+  return t;
+}
+const NOISE_U = { uNoiseTex: { value: null } };
+
+function patchWorld(m, grime, wet, lite) {
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uNoiseTex = NOISE_U.uNoiseTex;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\n' + NOISE)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n' + MACRO + (grime ? GRIME + STREAKS : ''))
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (wet ? WET : ''));
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + MACRO + (grime ? GRIME + STREAKS : '') + (wet && lite ? WET_LITE : ''))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (wet && !lite ? WET : ''));
   };
-  m.customProgramCacheKey = () => 'world' + (grime ? 1 : 0) + (wet ? 'w' : '');
-  return skyVisify(m);
+  m.customProgramCacheKey = () => 'world' + (grime ? 1 : 0) + (wet ? 'w' : '') + (lite ? 'l' : '');
+  return m;
+}
+
+export function worldMaterial(tex, o = {}, lite = false) {
+  const grime = o.grime !== false;
+  const wet = !!o.wet;
+  const extra = {};
+  for (const k of Object.keys(o)) if (k !== 'grime' && k !== 'wet') extra[k] = o[k];
+  const m = lite
+    ? new THREE.MeshLambertMaterial({ map: tex.map, vertexColors: true, ...extra })
+    : new THREE.MeshStandardMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.orm, metalnessMap: tex.orm, roughness: 1, metalness: 1, vertexColors: true, ...extra });
+  return skyVisify(patchWorld(m, grime, wet, lite));
+}
+
+const LITE_SKIP = ['normalMap', 'roughnessMap', 'metalnessMap', 'roughness', 'metalness', 'envMapIntensity'];
+export function plainMaterial(o = {}, lite = false, sky = true) {
+  if (!lite) {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
+    return sky ? skyVisify(m) : m;
+  }
+  const p = { vertexColors: true };
+  for (const k of Object.keys(o)) if (!LITE_SKIP.includes(k)) p[k] = o[k];
+  const m = new THREE.MeshLambertMaterial(p);
+  return sky ? skyVisify(m) : m;
+}
+
+/** Link a full material with its lite twin so setLite() can swap them. */
+export function linkLite(full, lite) {
+  full.userData.lite = lite;
+  lite.userData.full = full;
+  return full;
+}
+
+/** Swap every mesh under `root` between the full and the lite material set. */
+export function setLite(root, on) {
+  root.traverse((o) => {
+    const m = o.material;
+    if (!m || Array.isArray(m)) return;
+    if (on && m.userData.lite) o.material = m.userData.lite;
+    else if (!on && m.userData.full) o.material = m.userData.full;
+  });
 }
 
 export function createMaterials(tex) {
   const S = tex.surfaces;
   const P = tex.sprites;
-  const std = (t, o) => worldMaterial(t, o);
-  const plain = (o) => skyVisify(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }));
-  return {
-    sand: std(S.sand, { grime: false }),
-    asphalt: std(S.asphalt, { grime: false, wet: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    paving: std(S.paving, { grime: false, wet: true }),
-    plaster: std(S.plaster),
-    concrete: std(S.concrete),
-    brick: std(S.brick),
-    corr: std(S.corr),
-    paint: std(S.paint),
-    wood: std(S.wood),
-    burlap: std(S.burlap, { grime: false }),
-    fabric: std(S.fabric, { grime: false, side: THREE.DoubleSide }),
-    camo: std(S.camo, { grime: false }),
-    glass: plain({ color: 0x46586a, roughness: 0.07, metalness: 1, envMapIntensity: 1.3 }),
-    dark: plain({ color: 0xffffff, roughness: 0.55, metalness: 0.55 }),
-    bulb: new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 5.2, 2.9), fog: false }),
-    frond: plain({ map: P.frond, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 }),
-    grass: plain({ map: P.grass, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }),
-    chain: plain({ map: P.chain, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.7 }),
-    line: skyVisify(
-      new THREE.MeshStandardMaterial({
-        map: P.roadPaint,
-        transparent: true,
-        depthWrite: false,
-        roughness: 0.9,
-        polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3,
-      }),
-    ),
-    // weapons / characters (no world-space shader tricks)
-    gunMetal: plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughnessMap: S.gun.orm, metalnessMap: S.gun.orm, roughness: 1, metalness: 1 }),
-    gunPoly: plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughness: 0.62, metalness: 0.05 }),
-    cloth: plain({ map: S.camo.map, normalMap: S.camo.normalMap, roughness: 0.92, metalness: 0 }),
-    skin: plain({ roughness: 0.7, metalness: 0 }),
-    gear: plain({ roughness: 0.6, metalness: 0.12 }),
+  NOISE_U.uNoiseTex.value = noiseTexture();
+  const full = {};
+  const lite = {};
+  const pair = (name, make) => {
+    full[name] = make(false);
+    lite[name] = make(true);
+    linkLite(full[name], lite[name]);
   };
+  const std = (t, o) => (l) => worldMaterial(t, o, l);
+  const plain = (o, liteO, sky = true) => (l) => plainMaterial(l && liteO ? liteO : o, l, sky);
+  pair('sand', std(S.sand, { grime: false }));
+  pair('asphalt', std(S.asphalt, { grime: false, wet: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  pair('paving', std(S.paving, { grime: false, wet: true }));
+  pair('plaster', std(S.plaster));
+  pair('concrete', std(S.concrete));
+  pair('brick', std(S.brick));
+  pair('corr', std(S.corr));
+  pair('paint', std(S.paint));
+  pair('wood', std(S.wood));
+  pair('burlap', std(S.burlap, { grime: false }));
+  pair('fabric', std(S.fabric, { grime: false, side: THREE.DoubleSide }));
+  pair('camo', std(S.camo, { grime: false }));
+  pair('glass', plain({ color: 0x46586a, roughness: 0.07, metalness: 1, envMapIntensity: 1.3 }, { color: 0x8ea2b4 }));
+  pair('dark', plain({ color: 0xffffff, roughness: 0.55, metalness: 0.55 }, { color: 0xcfcfcf }));
+  pair('frond', plain({ map: P.frond, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 }));
+  pair('grass', plain({ map: P.grass, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }));
+  pair('chain', plain({ map: P.chain, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.7 }));
+  pair(
+    'line',
+    (l) =>
+      l
+        ? skyVisify(new THREE.MeshLambertMaterial({ map: P.roadPaint, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
+        : skyVisify(new THREE.MeshStandardMaterial({ map: P.roadPaint, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
+  );
+  // weapons / characters (no world-space shader tricks)
+  // weapons: black finishes are coatings, not mirrors: part metalness keeps the shapes readable
+  pair('gunMetal', plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughnessMap: S.gun.orm, metalnessMap: S.gun.orm, roughness: 1, metalness: 0.7, envMapIntensity: 1.3 }, { map: S.gun.map, color: 0xb8b8b8 }, false));
+  pair('gunPoly', plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughness: 0.62, metalness: 0.05, envMapIntensity: 1.1 }, null, false));
+  pair('gunWood', plain({ map: S.wood.map, normalMap: S.wood.normalMap, roughnessMap: S.wood.orm, metalness: 0 }, { map: S.wood.map }, false));
+  pair('cloth', plain({ map: S.camo.map, normalMap: S.camo.normalMap, roughness: 0.92, metalness: 0 }));
+  pair('nylon', plain({ map: S.nylon.map, normalMap: S.nylon.normalMap, roughnessMap: S.nylon.orm, metalness: 0 }, { map: S.nylon.map }));
+  pair('skin', plain({ roughness: 0.7, metalness: 0 }));
+  pair('gear', plain({ roughness: 0.6, metalness: 0.12 }));
+  // unlit helpers: the same object in both sets
+  const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 5.2, 2.9), fog: false });
+  const pool = new THREE.MeshBasicMaterial({ map: P.glow, color: new THREE.Color(0.5, 0.34, 0.17), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  full.bulb = lite.bulb = bulb;
+  full.pool = lite.pool = pool;
+  return { full, lite };
 }

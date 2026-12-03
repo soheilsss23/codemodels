@@ -2,7 +2,7 @@
 // (procedural hands, ADS, sprint pose, sway, bob, recoil springs, reload choreography, muzzle flash).
 import * as THREE from 'three';
 import { WEAPONS } from '../config.js';
-import { clamp, damp, lerp, saturate, kf, easeOutCubic, easeInOut } from '../engine/util.js';
+import { clamp, damp, lerp, saturate, kf, easeOutCubic, easeInOut, mulc } from '../engine/util.js';
 import { GeoBuilder } from '../engine/geo.js';
 import { buildGun } from './gunmodels.js';
 import { fireBullet } from './combat.js';
@@ -30,13 +30,28 @@ function finger(g, base, len, r, curls, color) {
   }
 }
 
-/** Gloved hand in its own frame: fingers along +Y, palm facing +Z, thumb on +X (right) / -X (left). */
+/**
+ * Gloved hand in its own frame: fingers along +Y, palm facing +Z, thumb on +X (right) / -X (left).
+ * Palm and back of the hand are lofted, the fingers are jointed capsules, with a knuckle guard and a
+ * strapped cuff.
+ */
 function handGeometry(side, curls, thumbDir) {
   const s = side === 'L' ? -1 : 1;
   const g = new GeoBuilder();
-  g.sphere(0, 0, 0, 0.046, 0.055, 0.02, { color: GLOVE, detail: 2 });
-  g.sphere(s * 0.03, -0.022, 0.008, 0.024, 0.032, 0.018, { color: GLOVE, detail: 1 });
-  g.rbox(0, 0.036, -0.016, 0.082, 0.022, 0.014, { color: KNUCKLE, bevel: 0.005 });
+  const T = { tile: 0.08, seg: 14 };
+  g.loft(
+    [
+      { c: [0, -0.058, 0.002], rx: 0.029, rz: 0.021, e: 2.4 },
+      { c: [0, -0.035, 0.003], rx: 0.036, rz: 0.021, e: 2.5 },
+      { c: [0, -0.005, 0.002], rx: 0.044, rz: 0.021, e: 2.6 },
+      { c: [0, 0.025, 0.0], rx: 0.045, rz: 0.0195, e: 2.8 },
+      { c: [0, 0.044, -0.001], rx: 0.042, rz: 0.016, e: 2.8 },
+    ],
+    { color: GLOVE, ...T },
+  );
+  g.sphere(s * 0.028, -0.024, 0.01, 0.02, 0.03, 0.017, { color: GLOVE_PALM, detail: 2 });
+  g.rbox(0, 0.04, -0.0155, 0.08, 0.021, 0.012, { color: KNUCKLE, bevel: 0.004 });
+  for (const x of [-0.0315, -0.0105, 0.0105, 0.0315]) g.rbox(x, 0.041, -0.0215, 0.014, 0.014, 0.006, { color: KNUCKLE, bevel: 0.003 });
   const fx = [0.0315, 0.0105, -0.0105, -0.0315];
   const fl = [0.074, 0.082, 0.076, 0.06];
   for (let i = 0; i < 4; i++) {
@@ -47,16 +62,27 @@ function handGeometry(side, curls, thumbDir) {
   const q = new THREE.Quaternion().setFromUnitVectors(UP, d);
   const tb = new THREE.Matrix4().compose(V(s * 0.034, -0.03, 0.008), q, V(1, 1, 1));
   finger(g, tb, 0.07, 0.0125, [0, 0.25, 0.2], GLOVE);
-  g.cyl(0, -0.06, 0, 0.034, 0.031, 0.03, { color: GLOVE_PALM, seg: 12 });
-  g.cyl(0, -0.043, 0, 0.037, 0.037, 0.012, { color: KNUCKLE, seg: 12 });
+  g.loft([{ c: [0, -0.078, 0.002], rx: 0.033, rz: 0.03, e: 2.2 }, { c: [0, -0.05, 0.002], rx: 0.036, rz: 0.028, e: 2.2 }], { color: GLOVE_PALM, ...T });
+  g.loft([{ c: [0, -0.066, 0.002], rx: 0.0375, rz: 0.0315, e: 2.2 }, { c: [0, -0.055, 0.002], rx: 0.0375, rz: 0.0315, e: 2.2 }], { color: KNUCKLE, capTop: false, capBottom: false, ...T });
+  g.rbox(-s * 0.012, -0.06, -0.031, 0.03, 0.014, 0.004, { color: KNUCKLE, bevel: 0.0015 });
   return g.build();
 }
 
-/** Forearm sleeve: origin at the wrist, extends along -Y. */
+/** Forearm sleeve: origin at the wrist, extends along -Y; wavy cloth with a strapped cuff. */
 function forearmGeometry() {
   const g = new GeoBuilder();
-  g.cyl(0, -0.19, 0, 0.047, 0.035, 0.34, { seg: 12, color: [0.34, 0.32, 0.24], tile: 0.11 });
-  g.cyl(0, -0.035, 0, 0.039, 0.038, 0.03, { seg: 12, color: [0.2, 0.19, 0.15], tile: 0.11 });
+  const C = [0.27, 0.24, 0.16];
+  const rows = [];
+  const N = 18;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N; // 0 wrist .. 1 elbow
+    const k = 1 + (0.04 * Math.sin(i * 2.4) + 0.02 * Math.sin(i * 5.1 + 1)) * Math.min(1, t * 5);
+    const r = 0.038 + 0.027 * Math.pow(t, 0.8);
+    rows.push({ c: [0.0025 * Math.sin(i * 1.7), -0.012 - t * 0.56, 0.001 + 0.002 * Math.cos(i * 2.1)], rx: r * k, rz: (r + 0.001) * k });
+  }
+  g.loft(rows, { color: C, seg: 14, tile: 0.11, capColor: [0.05, 0.05, 0.045] });
+  g.loft([{ c: [0, -0.046, 0], rx: 0.0425, rz: 0.0435 }, { c: [0, -0.012, 0], rx: 0.041, rz: 0.042 }], { color: [0.16, 0.15, 0.115], seg: 14, tile: 0.11, capTop: false, capBottom: false });
+  g.rbox(0, -0.03, -0.043, 0.03, 0.02, 0.004, { color: [0.07, 0.07, 0.065], bevel: 0.0015 });
   return g.build();
 }
 
@@ -100,7 +126,8 @@ export class Arsenal {
     vs.environmentIntensity = 1.0;
     this.litK = 1;
     this.svK = 1;
-    this.glove = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
+    const ny = game.tex.surfaces.nylon;
+    this.glove = new THREE.MeshStandardMaterial({ map: ny.map, normalMap: ny.normalMap, vertexColors: true, roughness: 0.85, metalness: 0 });
     this.handGeo = {
       R: handGeometry('R', [1.4, 1.3, 0.5], [0.5, 0.6, 0.6]),
       L: handGeometry('L', [1.48, 0.44, 0.26], [0.9, 0.1, 0.35]),
@@ -151,7 +178,9 @@ export class Arsenal {
       m.frustumCulled = false;
       return m;
     };
-    group.add(mk(G.metal, mats.gunMetal), mk(G.poly, mats.gunPoly));
+    group.add(mk(G.metal, mats.gunMetal));
+    if (!G.poly.empty) group.add(mk(G.poly, mats.gunPoly));
+    if (G.wood) group.add(mk(G.wood, mats.gunWood));
     const mag = mk(G.mag, mats.gunPoly);
     mag.position.fromArray(G.magPos);
     mag.geometry.computeBoundingBox();
@@ -171,12 +200,12 @@ export class Arsenal {
       group.add(slide);
     }
     if (G.fore) {
-      fore = mk(G.fore, mats.gunPoly);
+      fore = mk(G.fore, G.wood ? mats.gunWood : mats.gunPoly);
       fore.position.fromArray(G.forePos);
       group.add(fore);
     }
     if (G.dot) {
-      const dot = new THREE.Mesh(new THREE.PlaneGeometry(0.0034, 0.0034), new THREE.MeshBasicMaterial({ map: this.game.sprites.glow, color: new THREE.Color(6, 0.25, 0.15), transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      const dot = new THREE.Mesh(new THREE.PlaneGeometry(0.0046, 0.0046), new THREE.MeshBasicMaterial({ map: this.game.sprites.glow, color: new THREE.Color(6, 0.25, 0.15), transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       dot.position.fromArray(G.dot);
       dot.renderOrder = 9;
       const lens = new THREE.Mesh(new THREE.PlaneGeometry(G.lens[0], G.lens[1]), new THREE.MeshBasicMaterial({ color: 0x1a3348, transparent: true, opacity: 0.16, depthWrite: false, fog: false }));
@@ -220,7 +249,7 @@ export class Arsenal {
       h.userData.rest = { p: fr.p.clone(), q: fr.q.clone() };
       return h;
     };
-    const right = makeHand(this.handGeo.R, frame(gripC.clone().add(V(0.031, 0, 0)).addScaledVector(f, -0.019).addScaledVector(a, 0.004), V(-1, 0, 0), f), V(0.3, -0.42, 0.86));
+    const right = makeHand(this.handGeo.R, frame(gripC.clone().add(V(0.031, 0, 0)).addScaledVector(f, -0.019).addScaledVector(a, 0.004), V(-1, 0, 0), f), V(0.22, -0.5, 0.84));
     group.add(right);
     const leftParent = fore || group;
     const sup = V(G.support[0], G.support[1], G.support[2]);
@@ -234,7 +263,7 @@ export class Arsenal {
       lgeo = this.handGeo.L;
     }
     if (fore) lf.p.sub(V(G.forePos[0], G.forePos[1], G.forePos[2]));
-    const left = makeHand(lgeo, lf, G.wrap ? V(-0.5, -0.6, 0.62) : V(-0.6, -0.68, 0.42));
+    const left = makeHand(lgeo, lf, G.wrap ? V(-0.5, -0.6, 0.62) : V(-0.78, -0.58, 0.3));
     leftParent.add(left);
     let shell = null;
     if (G.kind === 'shell') {

@@ -31,7 +31,8 @@ export class Hud {
       <div id="announce"><b></b><span></span></div>
       <div id="death"><small>ELIMINATED BY</small><b id="killer"></b><span id="respawn"></span></div>
       <div id="scoreboard"></div>
-      <div id="fps"></div>`;
+      <div id="fps"></div>
+      <div id="hurt"></div>`;
     root.appendChild(el);
     this.el = el;
     const $ = (id) => el.querySelector('#' + id);
@@ -59,6 +60,8 @@ export class Hud {
     this.respawn = $('respawn');
     this.board = $('scoreboard');
     this.fps = $('fps');
+    this.hurtEl = $('hurt');
+    this.hurtK = 0;
     this.scope = $('scope');
     this.tags = $('tags');
     this.map = $('minimap');
@@ -303,6 +306,10 @@ export class Hud {
     this.scoreboard(game.input.down('Tab') && m.state === 'playing', game);
     this._minimap(game);
     this._tags(game);
+  }
+
+  /** Once per rendered frame (any state): frame-rate read-out and the lite-mode damage vignette. */
+  fpsTick(dt, game) {
     if (game.settings.showFps) {
       this.fpsAcc += dt;
       this.fpsN++;
@@ -311,7 +318,13 @@ export class Hud {
         this.fpsAcc = 0;
         this.fpsN = 0;
       }
-    } else this._set('fps', this.fps, 'textContent', '');
+    } else if (this.fps.textContent) this.fps.textContent = '';
+    // without the post-processing chain the red damage vignette is a DOM overlay
+    const dmg = game.lite ? Math.round(game.fx.u.uDamage.value * 20) / 20 : 0;
+    if (dmg !== this.hurtK) {
+      this.hurtK = dmg;
+      this.hurtEl.style.opacity = dmg;
+    }
   }
 
   _minimap(game) {
