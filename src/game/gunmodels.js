@@ -3,7 +3,7 @@
 // Receivers, stocks, grips and magazines are side profiles extruded across the weapon (GeoBuilder.prism),
 // then dressed with rails, slots, pins, controls and optics.
 // Convention: barrel points to -Z, +Y is up, +X is the shooter's right. Units are metres.
-import { GeoBuilder } from '../engine/geo.js';
+import { GeoBuilder, xform } from '../engine/geo.js';
 import { mulc } from '../engine/util.js';
 
 const PI = Math.PI;
@@ -315,18 +315,18 @@ export function buildGun(id) {
   return cache[id];
 }
 
-/** Low-poly rifle carried by the bots (one mesh, a few hundred triangles). */
-export function botGunGeometry() {
-  const g = new GeoBuilder();
-  const c = [0.06, 0.06, 0.065];
-  const f = [0.26, 0.21, 0.14];
-  g.prism([[0.07, -0.04], [0.07, 0.03], [-0.185, 0.038], [-0.185, -0.05], [-0.06, -0.078], [-0.056, -0.05]], -0.018, 0.018, { color: c, bevel: 0.003 });
-  g.prism([[-0.185, 0.036], [-0.185, -0.032], [-0.44, -0.032], [-0.452, 0.036]], -0.021, 0.021, { color: f, bevel: 0.004 });
-  g.cyl(0, 0.004, -0.55, 0.0105, 0.0105, 0.22, { color: c, rx: PI / 2, seg: 6 });
-  g.prism([[0.1, 0.032], [0.27, 0.03], [0.272, -0.088], [0.214, -0.05], [0.1, -0.018]], -0.017, 0.017, { color: f, bevel: 0.003 });
-  g.prism([[0.028, -0.04], [0.066, -0.038], [0.092, -0.128], [0.054, -0.14], [0.03, -0.078]], -0.014, 0.014, { color: f, bevel: 0.003 });
-  g.prism([[-0.146, -0.03], [-0.066, -0.03], [-0.05, -0.2], [-0.118, -0.212]], -0.012, 0.012, { color: c, bevel: 0.002 });
-  g.box(0, 0.085, 0.0, 0.04, 0.05, 0.05, { color: c });
-  g.box(0, 0.045, -0.2, 0.02, 0.012, 0.46, { color: c });
-  return g.build();
+const botCache = {};
+/** Weapon carried by the bots: the full-detail model merged into one mesh, plus the hand / muzzle anchors. */
+export function botGun(id) {
+  if (!botCache[id]) {
+    const G = buildGun(id);
+    const g = new GeoBuilder();
+    g.append(G.metal);
+    g.append(G.poly);
+    if (G.wood) g.append(G.wood);
+    if (G.kind === 'mag') g.append(G.mag, xform(G.magPos[0], G.magPos[1], G.magPos[2]));
+    if (G.fore) g.append(G.fore, xform(G.forePos[0], G.forePos[1], G.forePos[2]));
+    botCache[id] = { geometry: g.build(), grip: G.grip, support: G.support, muzzle: G.muzzle, sightY: G.sightY };
+  }
+  return botCache[id];
 }

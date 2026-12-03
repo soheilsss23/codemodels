@@ -78,6 +78,7 @@ export class Bot {
     const r = Math.random();
     this.def = BOT_DEFS[r < 0.5 ? 'ar' : r < 0.8 ? 'smg' : 'shotgun'];
     this.model = g.pool.acquire(this.team);
+    this.model.setWeapon(this.def.id);
     this.model.revive(x, this.pos.y, z, yaw);
     this.stuckX = x;
     this.stuckZ = z;
@@ -102,7 +103,14 @@ export class Bot {
     this.health -= amount;
     this.lastHurt = g.time;
     this.lastWeapon = def || null;
-    if (this.model) this.model.flinch = 1;
+    if (this.model) {
+      // which side the hit came from, in the soldier's own frame
+      const hx = this.pos.x - fx;
+      const hz = this.pos.z - fz;
+      const hl = Math.hypot(hx, hz) || 1;
+      // (a round travelling toward the soldier's right came from the left)
+      this.model.hit((hx * Math.cos(this.yaw) - hz * Math.sin(this.yaw)) / hl > 0 ? -1 : 1);
+    }
     if (this.health <= 0) {
       this.health = 0;
       this.die(attacker, part, fx, fz);
@@ -331,7 +339,7 @@ export class Bot {
     const p = g.camera.position;
     const occ = g.world.blocked(_m.x, _m.y, _m.z, p.x, p.y, p.z);
     g.audio.play(def.sound, { pos: [_m.x, _m.y, _m.z], volume: 0.95, ref: 10, reverb: 0.3, occluded: occ });
-    this.model.kick = 1;
+    this.model.fire();
     this.spotT = g.time;
   }
 
@@ -446,6 +454,6 @@ export class Bot {
     this.yaw = dampAngle(this.yaw, wantYaw, this.state === 'fight' ? 11 : 7, dt);
     this.pitch = damp(this.pitch, clamp(wantPitch, -1, 1), 9, dt);
     this._move(dt, wx, wz, speed);
-    if (this.model) this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw });
+    if (this.model) this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw });
   }
 }
