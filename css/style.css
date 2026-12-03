@@ -136,6 +136,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #menu kbd { font: inherit; font-size: 11px; background: rgba(255, 255, 255, 0.12); border: 1px solid var(--line); padding: 1px 7px; letter-spacing: 0.08em; }
 #menu .note { font-size: 11px; opacity: 0.6; text-transform: none; letter-spacing: 0.03em; margin-top: 14px; }
 #menu footer { position: absolute; left: 7vw; bottom: 22px; font-size: 10px; opacity: 0.45; text-transform: none; letter-spacing: 0.04em; }
+#menu .site { position: absolute; right: 7vw; bottom: 14px; padding: 6px 12px; font-size: 11px; letter-spacing: 0.12em; background: rgba(13, 15, 17, 0.82); border: 1px solid var(--line); }
+#menu .site a { margin-left: 10px; color: var(--amber); text-transform: none; letter-spacing: 0.03em; text-decoration: none; border-bottom: 1px solid rgba(232, 178, 58, 0.5); user-select: text; -webkit-user-select: text; }
+#menu .site a:hover { color: #fff; border-bottom-color: #fff; }
 #menu .loadbar { width: min(520px, 80vw); height: 4px; background: rgba(255, 255, 255, 0.14); margin-top: 34px; }
 #menu .loadbar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width 0.15s; }
 #s-loading small { margin-top: 10px; font-size: 11px; opacity: 0.6; }

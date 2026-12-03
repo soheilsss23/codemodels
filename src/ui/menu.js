@@ -64,6 +64,7 @@ export class Menu {
           </div>
         </div>
         <footer id="stats"></footer>
+        <div class="site">Play online<a id="site-link" href="https://soheilsss23.github.io/codemodels/" target="_blank" rel="noopener">soheilsss23.github.io/codemodels</a></div>
       </div>
       <div class="screen" id="s-pause">
         <div class="brand small"><h1>PAUSED</h1></div>
