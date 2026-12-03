@@ -1,0 +1,95 @@
+// Sky dome (procedural atmosphere + clouds), sun light with shadows, image-based ambient lighting.
+import * as THREE from 'three';
+
+const VERT = /* glsl */ `
+varying vec3 vDir;
+void main(){
+  vDir = position;
+  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = p.xyww; // pin to the far plane
+}`;
+
+const FRAG = /* glsl */ `
+uniform vec3 uSunDir; uniform float uTime; uniform vec3 uGround; uniform float uDisc;
+varying vec3 vDir;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), f.x), mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), f.x), f.y); }
+float fbm(vec2 p){ float a = 0.5, s = 0.0; for(int i=0;i<5;i++){ s += a*noise(p); p = p*2.03 + 17.0; a *= 0.5; } return s; }
+void main(){
+  vec3 d = normalize(vDir);
+  float h = max(d.y, 0.0);
+  vec3 col = mix(vec3(0.80, 0.74, 0.64), vec3(0.16, 0.34, 0.62), pow(h, 0.5));
+  float s = max(dot(d, uSunDir), 0.0);
+  col += vec3(1.0, 0.86, 0.62) * (pow(s, 6.0) * 0.22 + pow(s, 60.0) * 0.5);
+  col += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.9998, s) * 26.0 * uDisc;
+  vec2 uv = d.xz / (max(d.y, 0.0) + 0.12) * 0.55 + vec2(uTime * 0.004, 0.0);
+  float c = fbm(uv * 1.6);
+  float cov = smoothstep(0.52, 0.78, c) * smoothstep(0.02, 0.2, d.y);
+  vec3 cc = mix(vec3(0.62, 0.60, 0.62), vec3(1.25, 1.15, 1.0), smoothstep(0.5, 0.9, fbm(uv * 3.1 + 5.0)));
+  cc += vec3(1.0, 0.8, 0.55) * pow(s, 8.0) * 0.6;
+  col = mix(col, cc, cov * 0.8);
+  col = mix(col, uGround, smoothstep(0.0, -0.06, d.y));
+  gl_FragColor = vec4(clamp(col, 0.0, 64.0), 1.0);
+}`;
+
+export function createSky(renderer, scene, shadowSize = 2048) {
+  const sunDir = new THREE.Vector3(-0.62, 0.55, 0.36).normalize();
+  const uniforms = {
+    uSunDir: { value: sunDir },
+    uTime: { value: 0 },
+    uGround: { value: new THREE.Vector3(0.55, 0.47, 0.36) },
+    uDisc: { value: 1 },
+  };
+  const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, side: THREE.BackSide, depthWrite: false, fog: false });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), mat);
+  dome.frustumCulled = false;
+  dome.renderOrder = -100;
+  scene.add(dome);
+
+  // image based lighting from the sky itself (sun disc excluded to avoid specular fireflies)
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const envDome = new THREE.Mesh(dome.geometry, mat);
+  envDome.frustumCulled = false;
+  envScene.add(envDome);
+  uniforms.uDisc.value = 0;
+  const envRT = pmrem.fromScene(envScene, 0.03);
+  uniforms.uDisc.value = 1;
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = 1.05;
+  pmrem.dispose();
+
+  const sun = new THREE.DirectionalLight(0xffe6c4, 3.7);
+  sun.position.copy(sunDir).multiplyScalar(150);
+  sun.target.position.set(0, 0, 0);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
+  const c = sun.shadow.camera;
+  c.left = -84;
+  c.right = 84;
+  c.top = 84;
+  c.bottom = -84;
+  c.near = 30;
+  c.far = 290;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.05;
+  scene.add(sun, sun.target);
+
+  const hemi = new THREE.HemisphereLight(0xdde3ea, 0xb59a72, 1.1);
+  scene.add(hemi);
+
+  scene.fog = new THREE.FogExp2(0xffffff, 0.0042);
+  scene.fog.color.setRGB(0.8, 0.74, 0.64);
+
+  return {
+    dome,
+    sun,
+    sunDir,
+    env: envRT.texture,
+    update(time, camera) {
+      uniforms.uTime.value = time;
+      dome.position.copy(camera.position);
+    },
+  };
+}
