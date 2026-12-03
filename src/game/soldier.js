@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GeoBuilder } from '../engine/geo.js';
 import { clamp, damp, lerp, mulc, angleDelta, saturate } from '../engine/util.js';
+import { xform } from '../engine/geo.js';
 import { botGunGeometry } from './gunmodels.js';
 
 export const HIP = 0.93;
@@ -30,57 +31,98 @@ const _e = new THREE.Euler();
 
 function buildParts(team) {
   const C = team === 'blue' ? [1.0, 0.93, 0.78] : [0.44, 0.46, 0.4];
-  const D = mulc(C, 0.4);
+  const D = team === 'blue' ? [0.3, 0.27, 0.2] : [0.14, 0.15, 0.13];
   const B = team === 'blue' ? [0.06, 0.28, 1.0] : [1.0, 0.09, 0.05];
   const SK = team === 'blue' ? [0.62, 0.45, 0.34] : [0.5, 0.36, 0.27];
+  const BOOT = team === 'blue' ? [0.3, 0.22, 0.15] : [0.1, 0.09, 0.08];
+  const BLK = [0.03, 0.03, 0.035];
   const o = { tile: 0.42 };
   const P = {};
+  const pair = (cloth, gear) => ({ cloth: cloth.build(), gear: gear ? gear.build() : null });
+  const hemi = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  // pelvis
+  let c = new GeoBuilder();
   let g = new GeoBuilder();
-  g.box(0, 0, 0, 0.33, 0.2, 0.21, { color: C, ...o });
-  g.box(0, 0.085, 0, 0.35, 0.055, 0.235, { color: D });
-  g.box(0.19, -0.03, 0.0, 0.05, 0.15, 0.1, { color: D });
-  g.box(-0.12, 0.0, 0.125, 0.09, 0.1, 0.05, { color: D });
-  P.pelvis = g.build();
+  c.sphere(0, 0.0, 0, 0.168, 0.125, 0.118, { color: C, ...o, detail: 2 });
+  g.rbox(0, 0.075, 0, 0.345, 0.052, 0.24, { color: D, bevel: 0.014 });
+  g.rbox(0, 0.075, -0.122, 0.05, 0.045, 0.012, { color: BLK });
+  g.rbox(0.165, -0.05, 0.0, 0.05, 0.16, 0.1, { color: D, bevel: 0.016 });
+  g.rbox(-0.16, -0.02, 0.05, 0.07, 0.13, 0.09, { color: D, bevel: 0.02 });
+  g.rbox(0, 0.04, 0.125, 0.12, 0.07, 0.05, { color: mulc(D, 0.85), bevel: 0.016 });
+  P.pelvis = pair(c, g);
+  // torso
+  c = new GeoBuilder();
   g = new GeoBuilder();
-  g.box(0, 0.1, 0, 0.32, 0.22, 0.19, { color: C, ...o });
-  g.box(0, 0.33, 0, 0.39, 0.25, 0.22, { color: C, ...o });
-  g.box(0, 0.25, -0.005, 0.41, 0.33, 0.265, { color: D, ...o });
-  for (const x of [-0.11, 0, 0.11]) g.box(x, 0.17, -0.155, 0.085, 0.12, 0.05, { color: mulc(D, 0.8) });
-  g.box(0, 0.3, 0.17, 0.27, 0.3, 0.12, { color: mulc(D, 0.9), ...o });
-  g.sphere(-0.2, 0.44, 0, 0.085, 0.08, 0.085, { color: C });
-  g.sphere(0.2, 0.44, 0, 0.085, 0.08, 0.085, { color: C });
-  g.cyl(0, 0.5, 0, 0.055, 0.05, 0.09, { color: SK, seg: 8 });
-  g.box(0, 0.36, -0.14, 0.12, 0.05, 0.02, { color: B });
-  P.torso = g.build();
+  c.sphere(0, 0.13, 0, 0.158, 0.17, 0.108, { color: C, ...o, detail: 2 });
+  c.sphere(0, 0.32, 0, 0.19, 0.17, 0.122, { color: C, ...o, detail: 2 });
+  c.sphere(-0.2, 0.44, 0, 0.082, 0.078, 0.082, { color: C, detail: 2 });
+  c.sphere(0.2, 0.44, 0, 0.082, 0.078, 0.082, { color: C, detail: 2 });
+  c.cyl(0, 0.5, 0, 0.056, 0.05, 0.1, { color: SK, seg: 10 });
+  g.rbox(0, 0.275, -0.108, 0.3, 0.31, 0.055, { color: D, bevel: 0.022, ...o });
+  g.rbox(0, 0.285, 0.108, 0.3, 0.33, 0.055, { color: D, bevel: 0.022, ...o });
+  for (const sx of [-1, 1]) {
+    g.rbox(sx * 0.158, 0.2, 0, 0.04, 0.17, 0.2, { color: D, bevel: 0.014 });
+    g.rbox(sx * 0.115, 0.445, 0, 0.062, 0.03, 0.23, { color: D, bevel: 0.012 });
+  }
+  for (const x of [-0.105, 0, 0.105]) g.rbox(x, 0.175, -0.158, 0.086, 0.13, 0.05, { color: mulc(D, 0.8), bevel: 0.014 });
+  g.rbox(0, 0.345, -0.142, 0.17, 0.075, 0.03, { color: mulc(D, 0.9), bevel: 0.01 });
+  g.rbox(-0.125, 0.37, -0.118, 0.05, 0.115, 0.04, { color: BLK, bevel: 0.01 });
+  g.cyl(-0.142, 0.52, -0.118, 0.004, 0.003, 0.22, { color: BLK, seg: 5 });
+  g.rbox(0, 0.285, 0.172, 0.25, 0.31, 0.095, { color: mulc(D, 0.9), bevel: 0.032, ...o });
+  g.rbox(0, 0.41, 0.222, 0.11, 0.065, 0.006, { color: B });
+  g.rbox(0.085, 0.385, -0.14, 0.055, 0.04, 0.006, { color: B });
+  P.torso = pair(c, g);
+  // head: face covered by goggles and a neck gaiter, so no facial features are needed
+  c = new GeoBuilder();
   g = new GeoBuilder();
-  g.sphere(0, 0.11, 0, 0.092, 0.112, 0.102, { color: SK, detail: 2 });
-  g.sphere(0, 0.155, 0.006, 0.116, 0.1, 0.126, { color: D, detail: 2 });
-  g.box(0, 0.185, 0.0, 0.238, 0.022, 0.262, { color: B });
-  g.box(0, 0.115, -0.092, 0.15, 0.05, 0.04, { color: [0.03, 0.03, 0.035] });
-  g.box(0, 0.06, -0.05, 0.13, 0.07, 0.1, { color: mulc(D, 0.7) });
-  P.head = g.build();
+  c.sphere(0, 0.11, 0, 0.088, 0.108, 0.098, { color: SK, detail: 2 });
+  c.sphere(0, 0.05, 0.002, 0.09, 0.062, 0.098, { color: mulc(C, 0.5), detail: 2 });
+  g.add(hemi, xform(0, 0.138, 0.004, 0, 0, 0, 0.117, 0.104, 0.127), D);
+  g.cyl(0, 0.136, 0.004, 0.12, 0.12, 0.016, { color: B, seg: 18, caps: false });
+  g.rbox(0, 0.19, -0.112, 0.045, 0.045, 0.024, { color: BLK, bevel: 0.006 });
+  for (const sx of [-1, 1]) {
+    g.rbox(sx * 0.112, 0.158, 0.01, 0.014, 0.026, 0.1, { color: BLK });
+    g.rbox(sx * 0.094, 0.1, 0.012, 0.034, 0.075, 0.062, { color: mulc(D, 0.7), bevel: 0.014 });
+  }
+  g.rbox(0, 0.112, -0.086, 0.156, 0.054, 0.04, { color: [0.015, 0.016, 0.02], bevel: 0.016 });
+  g.rbox(0, 0.112, 0.0, 0.19, 0.022, 0.2, { color: BLK });
+  P.head = pair(c, g);
+  // upper arm
+  c = new GeoBuilder();
   g = new GeoBuilder();
-  g.sphere(0, 0, 0, 0.062, 0.062, 0.062, { color: C });
-  g.cyl(0, -0.145, 0, 0.047, 0.06, 0.29, { color: C, seg: 8, ...o });
-  g.cyl(0, -0.09, 0, 0.064, 0.064, 0.05, { color: B, seg: 8 });
-  P.upperArm = g.build();
+  c.sphere(0, 0, 0, 0.066, 0.066, 0.066, { color: C, detail: 2 });
+  c.cyl(0, -0.145, 0, 0.048, 0.062, 0.29, { color: C, seg: 12, ...o });
+  c.cyl(0, -0.09, 0, 0.0645, 0.0665, 0.05, { color: B, seg: 12, caps: false });
+  g.rbox(0, -0.01, 0, 0.136, 0.085, 0.136, { color: D, bevel: 0.03 });
+  P.upperArm = pair(c, g);
+  // forearm + glove
+  c = new GeoBuilder();
   g = new GeoBuilder();
-  g.sphere(0, 0, 0, 0.048, 0.048, 0.048, { color: C });
-  g.cyl(0, -0.13, 0, 0.039, 0.049, 0.26, { color: C, seg: 8, ...o });
-  g.sphere(0, -0.3, 0, 0.043, 0.058, 0.04, { color: D });
-  P.foreArm = g.build();
+  c.sphere(0, 0, 0, 0.052, 0.052, 0.052, { color: C, detail: 2 });
+  c.cyl(0, -0.13, 0, 0.04, 0.052, 0.26, { color: C, seg: 12, ...o });
+  g.cyl(0, -0.015, 0, 0.058, 0.058, 0.075, { color: D, seg: 12 });
+  g.cyl(0, -0.275, 0, 0.046, 0.046, 0.035, { color: BLK, seg: 10 });
+  g.rbox(0, -0.335, 0, 0.078, 0.095, 0.09, { color: [0.07, 0.07, 0.065], bevel: 0.024 });
+  g.sphere(0.03, -0.32, -0.04, 0.02, 0.03, 0.02, { color: [0.07, 0.07, 0.065], detail: 1 });
+  P.foreArm = pair(c, g);
+  // thigh
+  c = new GeoBuilder();
   g = new GeoBuilder();
-  g.sphere(0, 0, 0, 0.088, 0.088, 0.088, { color: C });
-  g.cyl(0, -0.215, 0, 0.064, 0.086, 0.43, { color: C, seg: 8, ...o });
-  g.box(0.07, -0.16, 0, 0.04, 0.13, 0.09, { color: D });
-  P.thigh = g.build();
+  c.sphere(0, 0, 0, 0.092, 0.092, 0.092, { color: C, detail: 2 });
+  c.cyl(0, -0.215, 0, 0.066, 0.09, 0.43, { color: C, seg: 12, ...o });
+  for (const sx of [-1, 1]) c.rbox(sx * 0.078, -0.19, 0, 0.03, 0.15, 0.115, { color: mulc(C, 0.82), bevel: 0.012, ...o });
+  P.thigh = pair(c, null);
+  // shin + boot
+  c = new GeoBuilder();
   g = new GeoBuilder();
-  g.sphere(0, 0, 0, 0.064, 0.064, 0.064, { color: C });
-  g.cyl(0, -0.2, 0, 0.05, 0.063, 0.4, { color: C, seg: 8, ...o });
-  g.sphere(0, -0.02, -0.045, 0.06, 0.07, 0.045, { color: D });
-  g.cyl(0, -0.4, 0, 0.055, 0.055, 0.08, { color: D, seg: 8 });
-  g.box(0, -0.42, -0.045, 0.1, 0.1, 0.27, { color: [0.05, 0.045, 0.04] });
-  P.shin = g.build();
+  c.sphere(0, 0, 0, 0.068, 0.068, 0.068, { color: C, detail: 2 });
+  c.cyl(0, -0.2, 0, 0.052, 0.066, 0.4, { color: C, seg: 12, ...o });
+  c.sphere(0, -0.355, 0, 0.07, 0.05, 0.072, { color: C, detail: 1 });
+  g.rbox(0, -0.03, -0.056, 0.105, 0.135, 0.042, { color: D, bevel: 0.016 });
+  g.cyl(0, -0.37, 0, 0.06, 0.062, 0.12, { color: BOOT, seg: 10 });
+  g.rbox(0, -0.418, -0.045, 0.108, 0.1, 0.275, { color: BOOT, bevel: 0.028 });
+  g.rbox(0, -0.457, -0.045, 0.114, 0.025, 0.285, { color: [0.02, 0.02, 0.02], bevel: 0.006 });
+  P.shin = pair(c, g);
   return P;
 }
 
@@ -110,11 +152,17 @@ export class SoldierModel {
     this.game = game;
     this.team = team;
     const parts = geoCache[team] || (geoCache[team] = buildParts(team));
-    const mat = game.mats.cloth;
-    const mk = (geo) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.castShadow = true;
-      return m;
+    const mk = (part) => {
+      const grp = new THREE.Group();
+      const c = new THREE.Mesh(part.cloth, game.mats.cloth);
+      c.castShadow = true;
+      grp.add(c);
+      if (part.gear) {
+        const gm = new THREE.Mesh(part.gear, game.mats.gear);
+        gm.castShadow = true;
+        grp.add(gm);
+      }
+      return grp;
     };
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
@@ -200,6 +248,7 @@ export class SoldierModel {
     this.kick = damp(this.kick, 0, 18, dt);
     this.flinch = damp(this.flinch, 0, 7, dt);
     this.phase += s.speed * dt * 2.55;
+    this.idleT = (this.idleT || 0) + dt;
     const sw = this.sw;
     const k = this.aimK;
     const ph = this.phase;
@@ -212,12 +261,13 @@ export class SoldierModel {
       this.legU[i].rotation.z = (i === 0 ? -1 : 1) * 0.05;
     }
     this.pelvis.position.y = HIP - 0.035 * k - 0.03 * sw + Math.abs(Math.sin(ph)) * 0.04 * sw;
+    this.torso.position.y = 0.1 + Math.sin(this.idleT * 1.7) * 0.004 * (1 - sw);
     const tr = this.torso.rotation;
     tr.x = s.pitch * 0.55 * k - (0.08 + 0.16 * sw) * (1 - k * 0.7) + this.flinch * 0.25;
     tr.y = -0.38 * k + Math.sin(ph) * 0.09 * sw * (1 - k);
     tr.z = Math.sin(ph) * 0.03 * sw;
     this.head.rotation.x = s.pitch * 0.4 * k + 0.06 * (1 - k);
-    this.head.rotation.y = 0.38 * k;
+    this.head.rotation.y = 0.38 * k + Math.sin(this.idleT * 0.6) * 0.22 * (1 - k);
     // rifle pose
     const g = this.gun;
     g.position.lerpVectors(LOW_POS, AIM_POS, k);

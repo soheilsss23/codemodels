@@ -10,6 +10,9 @@ import { PostFX } from './engine/postfx.js';
 import { Game } from './game/game.js';
 import { loadSettings } from './ui/menu.js';
 import { QUALITY } from './config.js';
+import { installFog } from './engine/atmosphere.js';
+import { buildSkyVis } from './engine/skyvis.js';
+import { BOUNDS } from './world/level.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -29,6 +32,14 @@ const label = boot.querySelector('#loadlabel');
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+// software rasterisers (no GPU) get the light pipeline: ambient occlusion is too slow there
+const glInfo = (() => {
+  const gl = renderer.getContext();
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+})();
+const SOFTWARE_GL = /swiftshader|llvmpipe|software/i.test(glInfo);
+const AO = params.get('ao') === null ? q.ao : params.get('ao') === '1' ? 2 : 0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.NoToneMapping;
@@ -55,12 +66,16 @@ const viewCamera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.0
 label.textContent = 'building the district';
 await nextFrame();
 const sky = createSky(renderer, scene, q.shadow);
+installFog(sky.sunDir);
 const level = buildLevel(scene, mats);
 const t2 = performance.now();
-const fx = new PostFX(renderer, scene, camera, viewScene, viewCamera, { samples: q.samples, bloom: q.bloom });
+const skyVis = buildSkyVis(level.world, BOUNDS, 1);
+const t3 = performance.now();
+const fxOpts = { ao: SOFTWARE_GL && params.get('ao') === null ? 0 : AO, aoScale: q.aoScale, aoSamples: q.aoSamples };
+const fx = new PostFX(renderer, scene, camera, viewScene, viewCamera, { samples: q.samples, bloom: q.bloom, ...fxOpts });
 fill.style.width = '100%';
 
-const game = new Game({ renderer, tex, mats, scene, camera, sky, level, fx, viewScene, viewCamera, settings, qualityChanged: () => {
+const game = new Game({ renderer, tex, mats, scene, camera, sky, skyVis, level, fx, fxOpts, viewScene, viewCamera, settings, qualityChanged: () => {
   game.rebuildFx();
   resize();
 } });
@@ -83,12 +98,12 @@ let tris = 0;
 scene.traverse((o) => {
   if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
 });
-const stats = `textures ${(t1 - t0) | 0} ms · level ${(t2 - t1) | 0} ms · ${tris | 0} triangles · ${level.world.boxes.length} colliders · three.js r${THREE.REVISION} / WebGL2 · no art or audio files`;
+const stats = `textures ${(t1 - t0) | 0} ms · level ${(t2 - t1) | 0} ms · sky visibility ${(t3 - t2) | 0} ms · ${tris | 0} triangles · ${level.world.boxes.length} colliders · three.js r${THREE.REVISION} / WebGL2 · no art or audio files`;
 console.log(stats);
 boot.remove();
 
   window.__dbg = {
-    game, level, scene, sky, renderer, camera,
+    game, level, scene, sky, skyVis, renderer, camera,
     view(x, y, z, yaw = 0, pitch = 0, fov = 0) {
       game.freeCam = { x, y, z, yaw, pitch, fov };
     },

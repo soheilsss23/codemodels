@@ -1,9 +1,36 @@
-// Post-processing: HDR scene -> viewmodel layer -> bloom -> filmic grade (ACES, vignette, grain, damage).
+// Post-processing: HDR scene -> ground-truth ambient occlusion -> viewmodel layer -> bloom -> filmic grade
+// (ACES, vignette, grain, damage). AO and bloom are optional (quality levels).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+
+/** GTAO that ignores everything which has no solid depth: sky, sprites, particles, decals, cut-outs. */
+class AOPass extends GTAOPass {
+  constructor(scene, camera, w, h, scale, aoParameters, pdParameters) {
+    super(scene, camera, Math.max(2, Math.round(w * scale)), Math.max(2, Math.round(h * scale)), undefined, aoParameters, pdParameters);
+    this.scale = scale;
+  }
+
+  setSize(w, h) {
+    super.setSize(Math.max(2, Math.round(w * this.scale)), Math.max(2, Math.round(h * this.scale)));
+  }
+
+  _overrideVisibility() {
+    const cache = this._visibilityCache;
+    this.scene.traverse((o) => {
+      if (!o.visible || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+      const m = o.material;
+      const skip = o.isPoints || o.isLine || o.isSprite || !m || m.transparent || m.alphaTest > 0 || m.isShaderMaterial || m.depthWrite === false || m.side === THREE.DoubleSide;
+      if (skip) {
+        o.visible = false;
+        cache.push(o);
+      }
+    });
+  }
+}
 
 const FinalShader = {
   uniforms: {
@@ -52,7 +79,7 @@ const FinalShader = {
 };
 
 export class PostFX {
-  constructor(renderer, scene, camera, viewScene, viewCamera, { samples = 4, bloom = true } = {}) {
+  constructor(renderer, scene, camera, viewScene, viewCamera, { samples = 4, bloom = true, ao = 0, aoScale = 1, aoSamples = 16 } = {}) {
     this.renderer = renderer;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples });
@@ -65,7 +92,13 @@ export class PostFX {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.26, 0.55, 1.2);
     this.bloom.enabled = bloom;
     this.final = new ShaderPass(FinalShader);
+    this.ao = null;
+    if (ao > 0) {
+      this.ao = new AOPass(scene, camera, size.x, size.y, aoScale, { radius: 0.75, distanceExponent: 1.6, thickness: 1.0, distanceFallOff: 1.0, scale: 1.25, samples: aoSamples, screenSpaceRadius: false }, { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: aoSamples });
+      this.ao.blendIntensity = 0.85;
+    }
     this.composer.addPass(this.worldPass);
+    if (this.ao) this.composer.addPass(this.ao);
     this.composer.addPass(this.viewPass);
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.final);
@@ -79,6 +112,16 @@ export class PostFX {
 
   render(dt, time) {
     this.u.uTime.value = time;
+    // one shadow-map update per frame, not one per scene render (the AO pass renders the scene again)
+    const sm = this.renderer.shadowMap;
+    sm.autoUpdate = false;
+    sm.needsUpdate = true;
     this.composer.render(dt);
+  }
+
+  dispose() {
+    this.composer.dispose();
+    this.bloom.dispose();
+    if (this.ao) this.ao.dispose();
   }
 }

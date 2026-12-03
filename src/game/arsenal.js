@@ -36,7 +36,7 @@ function handGeometry(side, curls, thumbDir) {
   const g = new GeoBuilder();
   g.sphere(0, 0, 0, 0.046, 0.055, 0.02, { color: GLOVE, detail: 2 });
   g.sphere(s * 0.03, -0.022, 0.008, 0.024, 0.032, 0.018, { color: GLOVE, detail: 1 });
-  g.box(0, 0.036, -0.016, 0.08, 0.02, 0.012, { color: KNUCKLE });
+  g.rbox(0, 0.036, -0.016, 0.082, 0.022, 0.014, { color: KNUCKLE, bevel: 0.005 });
   const fx = [0.0315, 0.0105, -0.0105, -0.0315];
   const fl = [0.074, 0.082, 0.076, 0.06];
   for (let i = 0; i < 4; i++) {
@@ -47,7 +47,8 @@ function handGeometry(side, curls, thumbDir) {
   const q = new THREE.Quaternion().setFromUnitVectors(UP, d);
   const tb = new THREE.Matrix4().compose(V(s * 0.034, -0.03, 0.008), q, V(1, 1, 1));
   finger(g, tb, 0.07, 0.0125, [0, 0.25, 0.2], GLOVE);
-  g.cyl(0, -0.06, 0, 0.034, 0.031, 0.03, { color: GLOVE_PALM, seg: 10 });
+  g.cyl(0, -0.06, 0, 0.034, 0.031, 0.03, { color: GLOVE_PALM, seg: 12 });
+  g.cyl(0, -0.043, 0, 0.037, 0.037, 0.012, { color: KNUCKLE, seg: 12 });
   return g.build();
 }
 
@@ -98,6 +99,7 @@ export class Arsenal {
     vs.environment = game.sky.env;
     vs.environmentIntensity = 1.0;
     this.litK = 1;
+    this.svK = 1;
     this.glove = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
     this.handGeo = {
       R: handGeometry('R', [1.4, 1.3, 0.5], [0.5, 0.6, 0.6]),
@@ -661,7 +663,9 @@ export class Arsenal {
     const lit = !g.world.blocked(_v3.x, _v3.y, _v3.z, _v3.x + g.sky.sunDir.x * 70, _v3.y + g.sky.sunDir.y * 70, _v3.z + g.sky.sunDir.z * 70);
     this.litK = damp(this.litK, lit ? 1 : 0, 7, dt);
     this.sun.intensity = 3.2 * (0.06 + 0.94 * this.litK);
-    this.hemi.intensity = 0.85 + 0.25 * this.litK;
+    this.svK = damp(this.svK, g.skyVis ? g.skyVis.sample(_v3.x, _v3.y, _v3.z) : 1, 5, dt);
+    this.hemi.intensity = (0.85 + 0.25 * this.litK) * this.svK;
+    g.viewScene.environmentIntensity = this.svK;
     this.root.updateMatrixWorld(true);
   }
 }

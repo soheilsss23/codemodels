@@ -69,7 +69,7 @@ export const NAMES = {
 
 export const DEFAULT_SETTINGS = { sens: 1.0, fov: 80, volume: 0.8, quality: 'high', invertY: false, showFps: false };
 export const QUALITY = {
-  low: { pixelRatio: 0.75, shadow: 1024, samples: 0, bloom: false, tex: 0.5 },
-  medium: { pixelRatio: 1.0, shadow: 2048, samples: 2, bloom: true, tex: 1 },
-  high: { pixelRatio: 1.0, shadow: 4096, samples: 4, bloom: true, tex: 1 },
+  low: { pixelRatio: 0.75, shadow: 1024, samples: 0, bloom: false, tex: 0.5, ao: 0, aoScale: 0.5, aoSamples: 8 },
+  medium: { pixelRatio: 1.0, shadow: 2048, samples: 2, bloom: true, tex: 1, ao: 1, aoScale: 0.5, aoSamples: 8 },
+  high: { pixelRatio: 1.0, shadow: 4096, samples: 4, bloom: true, tex: 1, ao: 2, aoScale: 1, aoSamples: 16 },
 };

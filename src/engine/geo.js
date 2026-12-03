@@ -116,6 +116,144 @@ export class GeoBuilder {
     return this;
   }
 
+  /** Triangle with automatic winding (outward = along the averaged vertex normals). */
+  _tri(a, b, c) {
+    const p = this.p;
+    const n = this.n;
+    const ax = p[a * 3];
+    const ay = p[a * 3 + 1];
+    const az = p[a * 3 + 2];
+    const ux = p[b * 3] - ax;
+    const uy = p[b * 3 + 1] - ay;
+    const uz = p[b * 3 + 2] - az;
+    const vx = p[c * 3] - ax;
+    const vy = p[c * 3 + 1] - ay;
+    const vz = p[c * 3 + 2] - az;
+    const gx = uy * vz - uz * vy;
+    const gy = uz * vx - ux * vz;
+    const gz = ux * vy - uy * vx;
+    const sx = n[a * 3] + n[b * 3] + n[c * 3];
+    const sy = n[a * 3 + 1] + n[b * 3 + 1] + n[c * 3 + 1];
+    const sz = n[a * 3 + 2] + n[b * 3 + 2] + n[c * 3 + 2];
+    if (gx * sx + gy * sy + gz * sz >= 0) this.i.push(a, b, c);
+    else this.i.push(a, c, b);
+  }
+
+  _quad(a, b, c, d) {
+    this._tri(a, b, c);
+    this._tri(a, c, d);
+  }
+
+  /**
+   * Box with chamfered edges: the faces stay flat, every edge and corner gets a small bevel whose
+   * normals blend between the neighbouring faces, so edges catch a highlight instead of looking razor sharp.
+   * o: same as box() plus bevel (metres; default 10 % of the smallest side, at most 1.5 cm).
+   */
+  rbox(cx, cy, cz, w, h, d, o = {}) {
+    const col = o.color || WHITE;
+    const tile = o.tile || 2;
+    const H = [w / 2, h / 2, d / 2];
+    const b = Math.min(o.bevel === undefined ? Math.min(0.015, Math.max(0.0006, 0.1 * Math.min(w, h, d))) : o.bevel, Math.min(H[0], H[1], H[2]) * 0.9);
+    const ao = o.ao === undefined ? 1 : o.ao;
+    const ou = o.uvOff ? o.uvOff[0] : (cx * 0.37 + cz * 0.71) % 1;
+    const ov = o.uvOff ? o.uvOff[1] : (cy * 0.53 + cx * 0.19) % 1;
+    let m = null;
+    if (o.rx || o.ry || o.rz) {
+      _e.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ');
+      m = _m.makeRotationFromEuler(_e);
+    }
+    const put = (P, N, f) => {
+      let x = P[0];
+      let y = P[1];
+      let z = P[2];
+      let ax = N[0];
+      let ay = N[1];
+      let az = N[2];
+      if (m) {
+        _p.set(x, y, z).applyMatrix4(m);
+        x = _p.x;
+        y = _p.y;
+        z = _p.z;
+        _p.set(ax, ay, az).applyMatrix4(m);
+        ax = _p.x;
+        ay = _p.y;
+        az = _p.z;
+      }
+      const F = FACES[f];
+      const ux_ = m ? P[0] : cx + P[0];
+      const uy_ = m ? P[1] : cy + P[1];
+      const uz_ = m ? P[2] : cz + P[2];
+      const u = (ux_ * Math.abs(F[3]) + uy_ * Math.abs(F[4]) + uz_ * Math.abs(F[5])) / tile + ou;
+      const v = (ux_ * Math.abs(F[6]) + uy_ * Math.abs(F[7]) + uz_ * Math.abs(F[8])) / tile + ov;
+      return this._v(cx + x, cy + y, cz + z, ax, ay, az, u, v, col, P[1] < 0 && N[1] === 0 ? ao : 1);
+    };
+    // flat faces, inset by the bevel
+    for (let f = 0; f < 6; f++) {
+      if ((f === 2 && o.noTop) || (f === 3 && o.noBottom)) continue;
+      const F = FACES[f];
+      const hn = Math.abs(F[0]) * H[0] + Math.abs(F[1]) * H[1] + Math.abs(F[2]) * H[2];
+      const hu = Math.abs(F[3]) * H[0] + Math.abs(F[4]) * H[1] + Math.abs(F[5]) * H[2] - b;
+      const hv = Math.abs(F[6]) * H[0] + Math.abs(F[7]) * H[1] + Math.abs(F[8]) * H[2] - b;
+      const base = this.count;
+      for (let k = 0; k < 4; k++) {
+        const su = k === 1 || k === 2 ? 1 : -1;
+        const sv = k >= 2 ? 1 : -1;
+        put(
+          [F[0] * hn + F[3] * hu * su + F[6] * hv * sv, F[1] * hn + F[4] * hu * su + F[7] * hv * sv, F[2] * hn + F[5] * hu * su + F[8] * hv * sv],
+          [F[0], F[1], F[2]],
+          f,
+        );
+      }
+      this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    // bevel strips along the twelve edges
+    for (let a = 0; a < 3; a++) {
+      const p = (a + 1) % 3;
+      const q = (a + 2) % 3;
+      for (const sp of [-1, 1]) {
+        for (const sq of [-1, 1]) {
+          const ha = H[a] - b;
+          const P0 = [0, 0, 0];
+          const P1 = [0, 0, 0];
+          const Q0 = [0, 0, 0];
+          const Q1 = [0, 0, 0];
+          P0[a] = -ha;
+          P0[p] = sp * H[p];
+          P0[q] = sq * (H[q] - b);
+          P1[a] = ha;
+          P1[p] = sp * H[p];
+          P1[q] = sq * (H[q] - b);
+          Q0[a] = -ha;
+          Q0[p] = sp * (H[p] - b);
+          Q0[q] = sq * H[q];
+          Q1[a] = ha;
+          Q1[p] = sp * (H[p] - b);
+          Q1[q] = sq * H[q];
+          const nP = [0, 0, 0];
+          nP[p] = sp;
+          const nQ = [0, 0, 0];
+          nQ[q] = sq;
+          const fp = p * 2 + (sp > 0 ? 0 : 1);
+          const fq = q * 2 + (sq > 0 ? 0 : 1);
+          this._quad(put(P0, nP, fp), put(P1, nP, fp), put(Q1, nQ, fq), put(Q0, nQ, fq));
+        }
+      }
+    }
+    // corner triangles
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          this._tri(
+            put([sx * H[0], sy * (H[1] - b), sz * (H[2] - b)], [sx, 0, 0], sx > 0 ? 0 : 1),
+            put([sx * (H[0] - b), sy * H[1], sz * (H[2] - b)], [0, sy, 0], sy > 0 ? 2 : 3),
+            put([sx * (H[0] - b), sy * (H[1] - b), sz * H[2]], [0, 0, sz], sz > 0 ? 4 : 5),
+          );
+        }
+      }
+    }
+    return this;
+  }
+
   /** Axis-aligned box from min/max corners. */
   boxB(x0, y0, z0, x1, y1, z1, o) {
     return this.box((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, o);

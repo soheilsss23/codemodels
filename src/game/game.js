@@ -12,6 +12,7 @@ import { Menu, saveSettings } from '../ui/menu.js';
 import { PostFX } from '../engine/postfx.js';
 import { clamp, damp } from '../engine/util.js';
 import { QUALITY } from '../config.js';
+import { DustMotes } from '../engine/atmosphere.js';
 
 export class Game {
   constructor(o) {
@@ -28,6 +29,7 @@ export class Game {
     this.loadout = 0;
     this.difficulty = 'regular';
     this.appliedQuality = this.settings.quality;
+    this.fxOpts = { ao: QUALITY[this.settings.quality].ao, aoScale: QUALITY[this.settings.quality].aoScale, aoSamples: QUALITY[this.settings.quality].aoSamples };
 
     this.input = new Input(this.renderer.domElement);
     this.audio = new AudioSys();
@@ -37,6 +39,7 @@ export class Game {
     this.hud.bakeMap(this.level);
     this.hud.show(false);
     this.pool = new ModelPool(this);
+    this.dust = new DustMotes(this.scene);
     this.effects = new Effects(this.scene, this.sprites, this.audio);
     this.effects.floorY = (x, z) => this.world.floorAt(x, z, this.player.pos.y + 0.4);
     this.combatants = [null];
@@ -115,9 +118,8 @@ export class Game {
 
   rebuildFx() {
     const q = QUALITY[this.settings.quality] || QUALITY.high;
-    this.fx.composer.dispose();
-    this.fx.bloom.dispose();
-    this.fx = new PostFX(this.renderer, this.scene, this.camera, this.viewScene, this.viewCamera, { samples: q.samples, bloom: q.bloom });
+    this.fx.dispose();
+    this.fx = new PostFX(this.renderer, this.scene, this.camera, this.viewScene, this.viewCamera, { samples: q.samples, bloom: q.bloom, ...this.fxOpts });
     const sh = this.sky.sun.shadow;
     if (sh.mapSize.x !== q.shadow) {
       sh.mapSize.set(q.shadow, q.shadow);
@@ -203,6 +205,7 @@ export class Game {
       cam.updateMatrixWorld();
     }
     this.sky.update(this.time, cam);
+    this.dust.update(this.time, cam, this.renderer.domElement.height);
     // screen feedback
     const playing = this.state === 'playing';
     const u = this.fx.u;

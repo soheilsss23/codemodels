@@ -25,7 +25,7 @@ const half = (a, b, ry) => a * Math.abs(Math.cos(ry)) + b * Math.abs(Math.sin(ry
 
 export function crate(k, x, z, s = 1, y = 0, ry = 0, tint = CRATE) {
   const g = k.g('wood');
-  g.box(x, y + s / 2, z, s, s, s, { color: mulc(tint, 0.8), ry, tile: 1.5, ao: 0.8 });
+  g.rbox(x, y + s / 2, z, s, s, s, { color: mulc(tint, 0.8), ry, tile: 1.5, ao: 0.8 });
   const bt = 0.085 * s;
   const e = s / 2 + 0.012;
   const o = { color: tint, ry, tile: 1.5 };
@@ -33,20 +33,20 @@ export function crate(k, x, z, s = 1, y = 0, ry = 0, tint = CRATE) {
     const yy = y + s / 2 + sy * (s / 2 - bt / 2);
     for (const sz of [-1, 1]) {
       const [px, pz] = rot(x, z, 0, sz * e, ry);
-      g.box(px, yy, pz, s + 0.02, bt, 0.03, o);
+      g.rbox(px, yy, pz, s + 0.02, bt, 0.03, o);
     }
     for (const sx of [-1, 1]) {
       const [px, pz] = rot(x, z, sx * e, 0, ry);
-      g.box(px, yy, pz, 0.03, bt, s + 0.02, o);
+      g.rbox(px, yy, pz, 0.03, bt, s + 0.02, o);
     }
   }
   for (const sz of [-1, 1]) {
     const [px, pz] = rot(x, z, 0, sz * e, ry);
-    g.box(px, y + s / 2, pz, bt, s, 0.03, o);
+    g.rbox(px, y + s / 2, pz, bt, s, 0.03, o);
   }
   for (const sx of [-1, 1]) {
     const [px, pz] = rot(x, z, sx * e, 0, ry);
-    g.box(px, y + s / 2, pz, 0.03, s, bt, o);
+    g.rbox(px, y + s / 2, pz, 0.03, s, bt, o);
   }
   const h = half(s / 2, s / 2, ry) + 0.01;
   k.col(x - h, y, z - h, x + h, y + s, z + h, 'wood');
@@ -69,7 +69,7 @@ export function barrel(k, x, z, tint = TINT.barrels[0], y = 0) {
 
 export function barrier(k, x, z, ry = 0) {
   const g = k.g('concrete');
-  g.box(x, 0.16, z, 2.0, 0.32, 0.6, { color: PAL.grey, ry, tile: 2, ao: 0.8 });
+  g.rbox(x, 0.16, z, 2.0, 0.32, 0.6, { color: PAL.grey, ry, tile: 2, ao: 0.8 });
   g.frustum(x, 0.32, z, 2.0, 0.6, 2.0, 0.26, 0.5, { color: PAL.grey, ry, tile: 2 });
   const hx = half(1.0, 0.3, ry);
   const hz = half(0.3, 1.0, ry);
@@ -101,26 +101,26 @@ export function container(k, x, z, ry = 0, tint = TINT.containers[0], y = 0) {
   const H = 2.59;
   const fr = k.g('paint');
   const fc = mulc(tint, 0.6);
-  k.g('corr').box(x, y + H / 2, z, L - 0.08, H - 0.08, W - 0.08, { color: tint, ry, tile: 2, ao: 0.75 });
+  k.g('corr').rbox(x, y + H / 2, z, L - 0.08, H - 0.08, W - 0.08, { color: tint, ry, tile: 2, ao: 0.75 });
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const [px, pz] = rot(x, z, sx * (L / 2 - 0.06), sz * (W / 2 - 0.06), ry);
-      fr.box(px, y + H / 2, pz, 0.14, H, 0.14, { color: fc, ry });
+      fr.rbox(px, y + H / 2, pz, 0.14, H, 0.14, { color: fc, ry });
     }
   }
   for (const sy of [0.06, H - 0.06]) {
     for (const sz of [-1, 1]) {
       const [px, pz] = rot(x, z, 0, sz * (W / 2 - 0.05), ry);
-      fr.box(px, y + sy, pz, L, 0.12, 0.12, { color: fc, ry });
+      fr.rbox(px, y + sy, pz, L, 0.12, 0.12, { color: fc, ry });
     }
     for (const sx of [-1, 1]) {
       const [px, pz] = rot(x, z, sx * (L / 2 - 0.05), 0, ry);
-      fr.box(px, y + sy, pz, 0.12, 0.12, W, { color: fc, ry });
+      fr.rbox(px, y + sy, pz, 0.12, 0.12, W, { color: fc, ry });
     }
   }
   for (const lz of [-0.55, 0.55]) {
     const [px, pz] = rot(x, z, L / 2 - 0.02, lz, ry);
-    fr.box(px, y + H / 2, pz, 0.05, H - 0.3, 1.05, { color: mulc(tint, 0.9), ry });
+    fr.rbox(px, y + H / 2, pz, 0.05, H - 0.3, 1.05, { color: mulc(tint, 0.9), ry });
   }
   const dk = k.g('dark');
   for (const lz of [-0.8, -0.3, 0.3, 0.8]) {
@@ -151,16 +151,16 @@ export function car(k, x, z, ry = 0, tint = TINT.cars[0]) {
   P.frustum(x, 0.3, z, 4.3, 1.78, 4.24, 1.72, 0.52, { color: tint, ry, tile: 2 });
   const [cx, cz] = rot(x, z, -0.2, 0, ry);
   k.g('glass').frustum(cx, 0.82, cz, 2.3, 1.62, 1.66, 1.34, 0.46, { color: [0.6, 0.66, 0.72], ry });
-  P.box(cx, 1.32, cz, 1.7, 0.08, 1.38, { color: tint, ry });
+  P.rbox(cx, 1.32, cz, 1.7, 0.08, 1.38, { color: tint, ry });
   for (const sx of [-1, 1]) {
     const [px, pz] = rot(x, z, sx * 2.16, 0, ry);
-    D.box(px, 0.42, pz, 0.14, 0.2, 1.8, { color: PAL.dark, ry });
+    D.rbox(px, 0.42, pz, 0.14, 0.2, 1.8, { color: PAL.dark, ry });
   }
   for (const lz of [-0.62, 0.62]) {
     const [px, pz] = rot(x, z, 2.13, lz, ry);
-    P.box(px, 0.66, pz, 0.06, 0.13, 0.34, { color: lin(0xf2efe0), ry });
+    P.rbox(px, 0.66, pz, 0.06, 0.13, 0.34, { color: lin(0xf2efe0), ry });
     const [qx, qz] = rot(x, z, -2.13, lz, ry);
-    P.box(qx, 0.68, qz, 0.06, 0.11, 0.3, { color: lin(0x8a1f1a), ry });
+    P.rbox(qx, 0.68, qz, 0.06, 0.11, 0.3, { color: lin(0x8a1f1a), ry });
   }
   const hx = half(2.15, 0.89, ry);
   const hz = half(0.89, 2.15, ry);
@@ -174,24 +174,24 @@ export function pickup(k, x, z, ry = 0, tint = TINT.cars[4]) {
   P.frustum(x, 0.4, z, 5.0, 1.86, 4.96, 1.8, 0.56, { color: tint, ry, tile: 2 });
   const [cx, cz] = rot(x, z, 0.55, 0, ry);
   k.g('glass').frustum(cx, 0.96, cz, 1.75, 1.68, 1.45, 1.5, 0.5, { color: [0.6, 0.66, 0.72], ry });
-  P.box(cx, 1.5, cz, 1.5, 0.08, 1.54, { color: tint, ry });
+  P.rbox(cx, 1.5, cz, 1.5, 0.08, 1.54, { color: tint, ry });
   // cargo bed walls
   const bw = { color: tint, ry, tile: 2 };
   for (const sz of [-1, 1]) {
     const [px, pz] = rot(x, z, -1.5, sz * 0.86, ry);
-    P.box(px, 1.2, pz, 1.9, 0.48, 0.08, bw);
+    P.rbox(px, 1.2, pz, 1.9, 0.48, 0.08, bw);
   }
   {
     const [px, pz] = rot(x, z, -2.44, 0, ry);
-    P.box(px, 1.2, pz, 0.08, 0.48, 1.8, bw);
+    P.rbox(px, 1.2, pz, 0.08, 0.48, 1.8, bw);
   }
   for (const sx of [-1, 1]) {
     const [px, pz] = rot(x, z, sx * 2.5, 0, ry);
-    D.box(px, 0.5, pz, 0.14, 0.22, 1.88, { color: PAL.dark, ry });
+    D.rbox(px, 0.5, pz, 0.14, 0.22, 1.88, { color: PAL.dark, ry });
   }
   for (const lz of [-0.66, 0.66]) {
     const [px, pz] = rot(x, z, 2.47, lz, ry);
-    P.box(px, 0.78, pz, 0.06, 0.14, 0.34, { color: lin(0xf2efe0), ry });
+    P.rbox(px, 0.78, pz, 0.06, 0.14, 0.34, { color: lin(0xf2efe0), ry });
   }
   const hx = half(2.5, 0.93, ry);
   const hz = half(0.93, 2.5, ry);
@@ -204,16 +204,16 @@ export function stall(k, x, z, ry = 0, tint = TINT.awnings[0]) {
   for (const lx of [-1.5, 1.5]) {
     for (const lz of [-0.9, 0.9]) {
       const [px, pz] = rot(x, z, lx, lz, ry);
-      W.box(px, 1.25, pz, 0.09, 2.5, 0.09, { color: lin(0xb09468), ry });
+      W.rbox(px, 1.25, pz, 0.09, 2.5, 0.09, { color: lin(0xb09468), ry });
     }
   }
   const [cx, cz] = rot(x, z, 0, 0.55, ry);
-  W.box(cx, 0.48, cz, 3.0, 0.96, 0.8, { color: CRATE, ry, tile: 1.5, ao: 0.8 });
+  W.rbox(cx, 0.48, cz, 3.0, 0.96, 0.8, { color: CRATE, ry, tile: 1.5, ao: 0.8 });
   for (let i = 0; i < 5; i++) {
     const [px, pz] = rot(x, z, -1.2 + i * 0.6, 0.55, ry);
-    W.box(px, 1.05, pz, 0.5, 0.18, 0.6, { color: rng.pick(TINT.goods), ry, tile: 1 });
+    W.rbox(px, 1.05, pz, 0.5, 0.18, 0.6, { color: rng.pick(TINT.goods), ry, tile: 1 });
   }
-  k.g('fabric').box(x, 2.6, z, 3.5, 0.04, 2.6, { color: tint, ry, rx: 0.2, tile: 0.5 });
+  k.g('fabric').rbox(x, 2.6, z, 3.5, 0.04, 2.6, { color: tint, ry, rx: 0.2, tile: 0.5 });
   const hx = half(1.5, 0.4, ry);
   const hz = half(0.4, 1.5, ry);
   k.col(cx - hx, 0, cz - hz, cx + hx, 1.14, cz + hz, 'wood');
@@ -222,12 +222,12 @@ export function stall(k, x, z, ry = 0, tint = TINT.awnings[0]) {
 /** Street lamp; dir = +1 / -1 is the direction of the arm along x (or z when alongZ). */
 export function lamp(k, x, z, dir = 1, alongZ = false) {
   const D = k.g('dark');
-  D.box(x, 0.25, z, 0.26, 0.5, 0.26, { color: PAL.dark });
+  D.rbox(x, 0.25, z, 0.26, 0.5, 0.26, { color: PAL.dark });
   D.cyl(x, 3.0, z, 0.07, 0.05, 5.6, { color: STEEL_DARK, seg: 8 });
   const ax = alongZ ? 0 : dir;
   const az = alongZ ? dir : 0;
-  D.box(x + ax * 0.65, 5.75, z + az * 0.65, alongZ ? 0.07 : 1.4, 0.07, alongZ ? 1.4 : 0.07, { color: STEEL_DARK });
-  D.box(x + ax * 1.3, 5.68, z + az * 1.3, alongZ ? 0.24 : 0.55, 0.12, alongZ ? 0.55 : 0.24, { color: PAL.dark });
+  D.rbox(x + ax * 0.65, 5.75, z + az * 0.65, alongZ ? 0.07 : 1.4, 0.07, alongZ ? 1.4 : 0.07, { color: STEEL_DARK });
+  D.rbox(x + ax * 1.3, 5.68, z + az * 1.3, alongZ ? 0.24 : 0.55, 0.12, alongZ ? 0.55 : 0.24, { color: PAL.dark });
   k.col(x - 0.13, 0, z - 0.13, x + 0.13, 5.6, z + 0.13, 'metal');
 }
 
@@ -235,7 +235,7 @@ export function lamp(k, x, z, dir = 1, alongZ = false) {
 export function powerPole(k, x, z, ry = 0) {
   k.g('wood').cyl(x, 4.25, z, 0.13, 0.1, 8.5, { color: lin(0x6a5440), seg: 8, tile: 1 });
   const D = k.g('dark');
-  D.box(x, 7.9, z, 2.0, 0.1, 0.1, { color: PAL.dark, ry });
+  D.rbox(x, 7.9, z, 2.0, 0.1, 0.1, { color: PAL.dark, ry });
   for (const l of [-0.85, 0, 0.85]) D.cyl(x + l * Math.cos(ry), 8.05, z - l * Math.sin(ry), 0.04, 0.04, 0.2, { color: lin(0xd8d4c8), seg: 6 });
   k.col(x - 0.14, 0, z - 0.14, x + 0.14, 8.5, z + 0.14, 'wood');
   return { x, z, ry };
@@ -313,7 +313,7 @@ export function grass(k, x, z, s = 0.8) {
 export function dumpster(k, x, z, ry = 0, tint = lin(0x3f5a44)) {
   const P = k.g('paint');
   P.frustum(x, 0.1, z, 1.9, 1.05, 2.0, 1.2, 1.1, { color: tint, ry, tile: 2 });
-  k.g('dark').box(x, 1.25, z, 2.06, 0.08, 1.26, { color: PAL.dark, ry, rx: 0.08 });
+  k.g('dark').rbox(x, 1.25, z, 2.06, 0.08, 1.26, { color: PAL.dark, ry, rx: 0.08 });
   const hx = half(1.0, 0.6, ry);
   const hz = half(0.6, 1.0, ry);
   k.col(x - hx, 0, z - hz, x + hx, 1.3, z + hz, 'metal');
@@ -349,11 +349,11 @@ export function pallet(k, x, z, ry = 0) {
   const o = { color: lin(0xb89868), ry, tile: 1.5 };
   for (const lz of [-0.42, 0, 0.42]) {
     const [px, pz] = rot(x, z, 0, lz, ry);
-    W.box(px, 0.05, pz, 1.2, 0.1, 0.1, o);
+    W.rbox(px, 0.05, pz, 1.2, 0.1, 0.1, o);
   }
   for (let i = 0; i < 5; i++) {
     const [px, pz] = rot(x, z, -0.5 + i * 0.25, 0, ry);
-    W.box(px, 0.12, pz, 0.16, 0.03, 1.0, o);
+    W.rbox(px, 0.12, pz, 0.16, 0.03, 1.0, o);
   }
 }
 
@@ -365,7 +365,7 @@ export function rubble(k, x, z, r = 1.4, n = 10) {
     const d = Math.sqrt(rng.next()) * r;
     const s = rng.range(0.12, 0.5);
     const g = k.g(rng.pick(mats));
-    g.box(x + Math.cos(a) * d, s * 0.3, z + Math.sin(a) * d, s * rng.range(0.8, 1.6), s * 0.7, s, {
+    g.rbox(x + Math.cos(a) * d, s * 0.3, z + Math.sin(a) * d, s * rng.range(0.8, 1.6), s * 0.7, s, {
       color: mulc(rng.chance(0.5) ? PAL.grey : PAL.terracotta, rng.range(0.6, 1)),
       ry: rng.range(0, 3),
       rx: rng.range(-0.5, 0.5),
@@ -378,8 +378,8 @@ export function rubble(k, x, z, r = 1.4, n = 10) {
 /** Concrete planter with a small palm. */
 export function planter(k, x, z) {
   const C = k.g('concrete');
-  C.box(x, 0.3, z, 2.2, 0.6, 2.2, { color: PAL.grey, tile: 3, ao: 0.8 });
-  k.g('sand').box(x, 0.61, z, 1.9, 0.02, 1.9, { color: [0.5, 0.45, 0.4], tile: 3 });
+  C.rbox(x, 0.3, z, 2.2, 0.6, 2.2, { color: PAL.grey, tile: 3, ao: 0.8 });
+  k.g('sand').rbox(x, 0.61, z, 1.9, 0.02, 1.9, { color: [0.5, 0.45, 0.4], tile: 3 });
   k.col(x - 1.1, 0, z - 1.1, x + 1.1, 0.6, z + 1.1, 'concrete');
   palm(k, x, z, 4.2);
 }
@@ -399,7 +399,7 @@ export function fence(k, x0, z0, x1, z1, h = 2.2) {
   const m = new THREE.Matrix4().makeRotationY(Math.atan2(-(z1 - z0), x1 - x0));
   m.setPosition((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
   k.g('chain').add(geo, m, [1, 1, 1]);
-  D.box((x0 + x1) / 2, h, (z0 + z1) / 2, L, 0.05, 0.05, { color: PAL.steel, ry: Math.atan2(-(z1 - z0), x1 - x0) });
+  D.rbox((x0 + x1) / 2, h, (z0 + z1) / 2, L, 0.05, 0.05, { color: PAL.steel, ry: Math.atan2(-(z1 - z0), x1 - x0) });
   k.col(Math.min(x0, x1) - 0.06, 0, Math.min(z0, z1) - 0.06, Math.max(x0, x1) + 0.06, h, Math.max(z0, z1) + 0.06, 'metal', F_NOBULLET);
 }
 
@@ -408,14 +408,98 @@ export function bench(k, x, z, ry = 0) {
   const D = k.g('dark');
   const o = { color: lin(0x8a6a48), ry, tile: 1.5 };
   const [px, pz] = rot(x, z, 0, 0, ry);
-  W.box(px, 0.46, pz, 1.7, 0.06, 0.45, o);
+  W.rbox(px, 0.46, pz, 1.7, 0.06, 0.45, o);
   const [bx, bz] = rot(x, z, 0, -0.22, ry);
-  W.box(bx, 0.78, bz, 1.7, 0.4, 0.05, { ...o, rx: -0.15 });
+  W.rbox(bx, 0.78, bz, 1.7, 0.4, 0.05, { ...o, rx: -0.15 });
   for (const lx of [-0.7, 0.7]) {
     const [qx, qz] = rot(x, z, lx, 0, ry);
-    D.box(qx, 0.22, qz, 0.06, 0.44, 0.42, { color: PAL.dark, ry });
+    D.rbox(qx, 0.22, qz, 0.06, 0.44, 0.42, { color: PAL.dark, ry });
   }
   const hx = half(0.85, 0.23, ry);
   const hz = half(0.23, 0.85, ry);
   k.col(x - hx, 0, z - hz, x + hx, 0.5, z + hz, 'wood');
+}
+
+/** Industrial pendant lamp hanging from a ceiling at height `top`; adds a warm point light. */
+export function hangLamp(k, x, z, top, drop = 1.2, power = 16) {
+  const D = k.g('dark');
+  const y = top - drop;
+  D.cyl(x, top - drop / 2, z, 0.012, 0.012, drop, { color: PAL.dark, seg: 5 });
+  D.cyl(x, y + 0.1, z, 0.3, 0.07, 0.2, { color: lin(0x3a4a44), seg: 14 });
+  k.g('bulb').sphere(x, y - 0.02, z, 0.07, 0.085, 0.07, { color: [1, 1, 1], detail: 1 });
+  const light = new THREE.PointLight(0xffd9a6, power, 17, 2);
+  light.position.set(x, y - 0.25, z);
+  k.extras.push(light);
+}
+
+/** Wall-mounted air conditioner: f = wall face ({dir, ox, oz, L, sign}), u along the wall, v = height. */
+export function acUnit(k, f, u, v) {
+  const g = k.g('paint');
+  const D = k.g('dark');
+  const out = (d) => (f.dir === 'x' ? [f.ox + u, f.oz + f.sign * d] : [f.ox + f.sign * d, f.oz + u]);
+  const o = { color: lin(0xcfcbc0), tile: 2 };
+  const [x, z] = out(0.2);
+  const along = f.dir === 'x' ? { rz: 0 } : { ry: Math.PI / 2 };
+  g.rbox(x, v, z, 0.92, 0.62, 0.36, { ...o, ...along, bevel: 0.025 });
+  const [fx, fz] = out(0.385);
+  D.cyl(fx, v, fz, 0.22, 0.22, 0.02, { color: [0.05, 0.05, 0.05], seg: 14, ...(f.dir === 'x' ? { rx: Math.PI / 2 } : { rz: Math.PI / 2 }) });
+  for (const s of [-0.33, 0.33]) {
+    const [bx, bz] = out(0.2);
+    D.rbox(f.dir === 'x' ? bx + s : bx, v - 0.36, f.dir === 'x' ? bz : bz + s, f.dir === 'x' ? 0.05 : 0.4, 0.05, f.dir === 'x' ? 0.4 : 0.05, { color: PAL.dark });
+  }
+}
+
+/** Thin cable / conduit running along a wall face from (u0, v0) to (u1, v1). */
+export function wallCable(k, f, u0, v0, u1, v1, r = 0.014) {
+  const D = k.g('dark');
+  const d = 0.03;
+  const p = (u, v) => (f.dir === 'x' ? [f.ox + u, v, f.oz + f.sign * d] : [f.ox + f.sign * d, v, f.oz + u]);
+  const a = p(u0, v0);
+  const b = p(u1, v1);
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const o = { color: [0.06, 0.06, 0.06], seg: 5 };
+  const dx = (b[0] - a[0]) / len;
+  const dy = (b[1] - a[1]) / len;
+  const dz = (b[2] - a[2]) / len;
+  if (Math.abs(dy) > 0.99) D.cyl(a[0], (a[1] + b[1]) / 2, a[2], r, r, len, o);
+  else if (Math.abs(dx) > Math.abs(dz)) D.cyl((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2], r, r, len, { ...o, rz: Math.atan2(dy, dx) });
+  else D.cyl(a[0], (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, r, r, len, { ...o, rx: -Math.atan2(dy, dz) });
+}
+
+/** Small caged wall lamp (emissive only, no light). */
+export function wallLamp(k, f, u, v) {
+  const D = k.g('dark');
+  const out = (d) => (f.dir === 'x' ? [f.ox + u, f.oz + f.sign * d] : [f.ox + f.sign * d, f.oz + u]);
+  const [x, z] = out(0.06);
+  D.rbox(x, v, z, f.dir === 'x' ? 0.16 : 0.12, 0.1, f.dir === 'x' ? 0.12 : 0.16, { color: PAL.dark });
+  const [bx, bz] = out(0.13);
+  k.g('bulb').sphere(bx, v - 0.07, bz, 0.05, 0.06, 0.05, { color: [1, 1, 1], detail: 1 });
+}
+
+/** Lumpy rubbish bags. */
+export function trashBags(k, x, z, n = 3) {
+  const D = k.g('dark');
+  const rng = k.rng;
+  for (let i = 0; i < n; i++) {
+    const a = rng.range(0, TAU);
+    const d = i === 0 ? 0 : rng.range(0.3, 0.55);
+    const s = rng.range(0.26, 0.36);
+    D.sphere(x + Math.cos(a) * d, s * 0.82, z + Math.sin(a) * d, s, s * 0.9, s * rng.range(0.9, 1.15), { color: i % 2 ? [0.035, 0.035, 0.04] : [0.06, 0.065, 0.06], detail: 2 });
+    D.sphere(x + Math.cos(a) * d, s * 1.62, z + Math.sin(a) * d, s * 0.28, s * 0.3, s * 0.28, { color: [0.04, 0.04, 0.045], detail: 1 });
+  }
+  k.col(x - 0.35, 0, z - 0.35, x + 0.35, 0.5, z + 0.35, 'fabric');
+}
+
+/** Traffic cone. */
+export function cone(k, x, z) {
+  const P = k.g('paint');
+  P.rbox(x, 0.02, z, 0.36, 0.04, 0.36, { color: lin(0x2a2a2a) });
+  P.cyl(x, 0.34, z, 0.14, 0.03, 0.6, { color: lin(0xd8581e), seg: 12 });
+  P.cyl(x, 0.3, z, 0.105, 0.08, 0.12, { color: lin(0xe8e4d8), seg: 12, caps: false });
+}
+
+/** Cast-iron manhole cover flush with the road. */
+export function manhole(k, x, z) {
+  k.g('dark').cyl(x, 0.024, z, 0.42, 0.42, 0.012, { color: [0.09, 0.085, 0.08], seg: 18 });
+  k.g('dark').cyl(x, 0.031, z, 0.3, 0.3, 0.004, { color: [0.06, 0.058, 0.055], seg: 18 });
 }

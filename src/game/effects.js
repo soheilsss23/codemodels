@@ -2,6 +2,7 @@
 // and a small pool of point lights for muzzle flashes and blasts.
 import * as THREE from 'three';
 import { ParticleSystem } from '../engine/particles.js';
+import { skyVisify } from '../engine/skyvis.js';
 
 const MAX_TRACERS = 48;
 const SURF = {
@@ -83,9 +84,9 @@ export class Effects {
     // ---- spent casings (tiny pool of meshes with simple ballistic motion)
     this.shells = [];
     const sg = new THREE.CylinderGeometry(0.006, 0.006, 0.03, 6);
-    const sm = new THREE.MeshStandardMaterial({ color: 0xb8893a, roughness: 0.35, metalness: 1 });
+    const sm = skyVisify(new THREE.MeshStandardMaterial({ color: 0xb8893a, roughness: 0.35, metalness: 1 }));
     const sg2 = new THREE.CylinderGeometry(0.0105, 0.0105, 0.06, 6);
-    const sm2 = new THREE.MeshStandardMaterial({ color: 0x8a1c16, roughness: 0.5, metalness: 0.1 });
+    const sm2 = skyVisify(new THREE.MeshStandardMaterial({ color: 0x8a1c16, roughness: 0.5, metalness: 0.1 }));
     for (let i = 0; i < 14; i++) {
       const mesh = new THREE.Mesh(sg, sm);
       mesh.visible = false;

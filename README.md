@@ -46,8 +46,8 @@ free-cursor mode: the view follows the mouse, **Esc** pauses and **RESUME** cont
 - **Mode:** 5 v 5 team deathmatch against bots, first to 30 eliminations or 8 minutes.
 - **Loadouts:** assault (KR-7 rifle), rusher (VESPER-9 SMG), breacher (BREACHER 12 pump shotgun), marksman (LONGBOW .308 bolt action with scope); each with a P-45 sidearm.
 - **Difficulty:** recruit, regular, hardened, veteran. Harder bots react faster, aim better and are allowed more simultaneous attackers.
-- **Map:** a 112 × 112 m desert market district with a main street, cross street, alley, lane, central plaza, an enterable warehouse and garage, and a navigation grid for the bots.
-- **Rendering:** procedural PBR textures with normal and ORM maps, sun shadows, HDR sky with clouds, bloom, tone mapping, vignette, film grain and a separate first-person viewmodel pass.
+- **Map:** a 112 × 112 m desert market district with a main street, cross street, alley, lane, central plaza, an enterable warehouse and garage lit by hanging lamps, wall details (air conditioners, cables, lamps), street clutter, and a navigation grid for the bots.
+- **Rendering:** procedural PBR textures with normal and ORM maps, sun shadows, ground-truth ambient occlusion, sky-visibility ambient light (interiors are darker than the street), height fog that glows toward the sun, drifting dust, wall streaks and damp patches, HDR sky with clouds, bloom, tone mapping, vignette, film grain and a separate first-person viewmodel pass. Edges are bevelled so they catch the light.
 - **Game feel:** aim-down-sights for every weapon, recoil and spread, hit markers, headshots, damage falloff, tracers, shell casings, impact decals and particles, health regeneration, spawn protection, kill feed, score popups, minimap, compass and a procedural sound set with reverb and occlusion.
 
 ## Project layout
@@ -57,7 +57,7 @@ index.html, css/style.css   page shell and HUD/menu styles
 server.js                   zero-dependency static server (serves only index.html, css, src, vendor)
 src/main.js                 boot: textures, level, sky, renderer, game loop
 src/config.js               weapons, loadouts, difficulty, match rules, settings
-src/engine/                 util, geometry builder, texture forge, materials, sky, postfx, input, particles, audio
+src/engine/                 util, geometry builder, texture forge, materials, sky, sky visibility, atmosphere, postfx, input, particles, audio
 src/world/                  collision world, navigation grid, level kit, props, level layout
 src/game/                   player, weapons and viewmodel, combat, bots, soldier models, match rules, game state
 src/ui/                     HUD and menus
@@ -94,7 +94,7 @@ node tools/shot.mjs '[{"name":"street","x":0,"y":1.7,"z":30,"yaw":0,"pitch":0}]'
 node tools/shot.mjs '[{"name":"play","eval":"__dbg.render(120)"}]' 'test=1&auto=1'
 ```
 
-Query parameters: `test=1` (no animation loop, exposes `window.__dbg`), `auto=1` (start a match), `loadout=0..3`, `diff=recruit|regular|hardened|veteran`, `quality=low|medium|high`.
+Query parameters: `test=1` (no animation loop, exposes `window.__dbg`), `auto=1` (start a match), `loadout=0..3`, `diff=recruit|regular|hardened|veteran`, `quality=low|medium|high`, `ao=0|1` (force ambient occlusion off / on; it is switched off automatically when the browser renders in software).
 
 ## Licence
 

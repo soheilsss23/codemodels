@@ -1,6 +1,6 @@
 {
   "name": "codemodels-fps",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "DUSTLINE - a procedural browser FPS (Three.js + WebGL2). No art or audio assets: every texture, mesh, animation and sound is generated from code.",
   "private": true,
   "type": "module",

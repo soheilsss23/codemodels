@@ -57,7 +57,11 @@ export function buildLevel(scene, mats) {
   pw(55, -56, 56, 56);
 
   // ---------------------------------------------------------------- buildings (solid blocks)
-  const B = (x0, z0, x1, z1, h, o) => k.building((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, h, o);
+  const BUILDINGS = [];
+  const B = (x0, z0, x1, z1, h, o) => {
+    k.building((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, h, o);
+    BUILDINGS.push([x0, z0, x1, z1, h, o]);
+  };
   // north-west
   B(-30, -30, -6.5, -13, 10, { tint: PAL.ochre, doors: [{ face: 'e', at: 8.5, kind: 'shop' }, { face: 's', at: 14 }] });
   B(-30, -44, -8, -34, 7.5, { mat: 'brick', tint: PAL.white, doors: [{ face: 'n', at: 11 }, { face: 'e', at: 5, kind: 'shop' }] });
@@ -77,6 +81,33 @@ export function buildLevel(scene, mats) {
   B(6.5, 34, 28, 44, 7, { tint: PAL.ochre, doors: [{ face: 's', at: 10 }, { face: 'w', at: 5, kind: 'shop' }] });
   B(32, 34, 52, 48, 8, { tint: PAL.white, doors: [{ face: 's', at: 10 }, { face: 'w', at: 7 }] });
 
+  // ---------------------------------------------------------------- wall details (AC units, cables, lamps)
+  const facesOf = (x0, z0, x1, z1) => [
+    { dir: 'x', ox: x0, oz: z1, L: x1 - x0, sign: 1 },
+    { dir: 'x', ox: x0, oz: z0, L: x1 - x0, sign: -1 },
+    { dir: 'z', ox: x1, oz: z0, L: z1 - z0, sign: 1 },
+    { dir: 'z', ox: x0, oz: z0, L: z1 - z0, sign: -1 },
+  ];
+  const decorate = (x0, z0, x1, z1, h, o) => {
+    const rng = k.rng;
+    for (const f of facesOf(x0, z0, x1, z1)) {
+      const n = rng.int(0, 2);
+      for (let i = 0; i < n; i++) {
+        const u = rng.range(1.2, f.L - 1.2);
+        const v = rng.range(2.9, Math.max(3.0, h - 1.3));
+        if (rng.chance(0.6)) {
+          P.acUnit(k, f, u, v);
+          if (rng.chance(0.7)) P.wallCable(k, f, u + 0.3, v - 0.3, u + 0.3, 0.1);
+        } else P.wallLamp(k, f, u, Math.min(h - 0.6, 3.1));
+      }
+      if (rng.chance(0.5)) {
+        const u = rng.range(0.6, f.L - 0.6);
+        P.wallCable(k, f, u, 0.05, u, Math.min(h - 0.4, rng.range(3, 6)));
+      }
+    }
+  };
+  for (const b of BUILDINGS) decorate(...b);
+
   // ---------------------------------------------------------------- enterable halls
   k.hall(32, -30, 52, -8, 7, [{ face: 'w', at: 11, w: 5, h: 4.2 }, { face: 's', at: 10, w: 5, h: 4.2 }, { face: 'n', at: 8, w: 3.5, h: 3.2 }], {
     mat: 'corr',
@@ -87,6 +118,15 @@ export function buildLevel(scene, mats) {
     mat: 'concrete',
     tint: PAL.grey,
   });
+
+  // ---------------------------------------------------------------- hanging lamps in the halls
+  for (const [x, z] of [[38, -23], [46, -23], [38, -14], [46, -14]]) P.hangLamp(k, x, z, 7, 1.5, 17);
+  for (const [x, z] of [[38, 14], [46, 22]]) P.hangLamp(k, x, z, 5.5, 1.1, 13);
+
+  // ---------------------------------------------------------------- street clutter
+  for (const [x, z, n] of [[-6.0, -22, 3], [6.1, 15, 2], [-5.9, 27, 3], [6.0, -33, 2], [-30.6, 12, 3], [29.4, -21, 2], [-15.5, 4.4, 3], [16.5, -4.4, 2], [31.0, 19, 3], [-37.4, -6, 2]]) P.trashBags(k, x, z, n);
+  for (const [x, z] of [[-2.6, -14.5], [2.8, -15.4], [2.5, 14.6], [-2.9, 15.2], [-11, 2.6], [12, -2.5]]) P.cone(k, x, z);
+  for (const [x, z] of [[2.2, -28], [-2.3, 22], [-21, -1.6], [23, 1.7], [2.1, 40], [-2.2, -40]]) P.manhole(k, x, z);
 
   // ---------------------------------------------------------------- plaza
   k.g('concrete').boxB(-2.2, 0, -2.2, 2.2, 0.6, 2.2, { color: PAL.grey, tile: 3, ao: 0.8 });

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GeoBuilder } from '../engine/geo.js';
 import { RNG, lin, mulc } from '../engine/util.js';
 import { makeSign } from '../engine/textures.js';
+import { skyVisify } from '../engine/skyvis.js';
 
 export const F_NOBULLET = 1; // blocks movement but not bullets / line of sight (chain-link fences)
 const WHITE = [1, 1, 1];
@@ -54,6 +55,10 @@ export const SURF = {
   fabric: 'fabric',
 };
 
+/** wbox with chamfered edges (doors, shutters, steps, boards). */
+export function wboxR(g, f, u0, u1, v0, v1, d0, d1, opt) {
+  wbox(g, f, u0, u1, v0, v1, d0, d1, { bevel: 0.012, ...opt });
+}
 /** Box given in wall coordinates: u along the wall, v up, d = depth measured inward from the outer face. */
 export function wbox(g, f, u0, u1, v0, v1, d0, d1, opt) {
   let x0;
@@ -71,7 +76,12 @@ export function wbox(g, f, u0, u1, v0, v1, d0, d1, opt) {
     x0 = f.ox - f.sign * d0;
     x1 = f.ox - f.sign * d1;
   }
-  g.boxB(Math.min(x0, x1), v0, Math.min(z0, z1), Math.max(x0, x1), v1, Math.max(z0, z1), opt);
+  const xa = Math.min(x0, x1);
+  const za = Math.min(z0, z1);
+  const xb = Math.max(x0, x1);
+  const zb = Math.max(z0, z1);
+  if (opt && opt.bevel !== undefined) g.rbox(xa, v0, za, xb - xa, v1 - v0, zb - za, opt);
+  else g.boxB(xa, v0, za, xb, v1, zb, opt);
 }
 
 export class Kit {
@@ -184,8 +194,8 @@ export class Kit {
     if (o.shutters) {
       const sw = (op.u1 - op.u0) / 2;
       const so = { color: o.shutters, tile: 1.5, ao: 1 };
-      wbox(fr, f, op.u0 - sw - 0.02, op.u0 - 0.02, op.v0, op.v1, -0.05, 0, so);
-      wbox(fr, f, op.u1 + 0.02, op.u1 + sw + 0.02, op.v0, op.v1, -0.05, 0, so);
+      wboxR(fr, f, op.u0 - sw - 0.02, op.u0 - 0.02, op.v0, op.v1, -0.05, 0, so);
+      wboxR(fr, f, op.u1 + 0.02, op.u1 + sw + 0.02, op.v0, op.v1, -0.05, 0, so);
     }
     if (this.rng.chance(0.12)) {
       wbox(this.g('paint'), f, op.u0 + 0.1, op.u0 + 0.95, op.v0 - 0.72, op.v0 - 0.18, -0.42, 0, { color: lin(0xc9c7c0), tile: 2, ao: 1 });
@@ -195,11 +205,11 @@ export class Kit {
   _door(f, op, o) {
     const fr = this.g('wood');
     const col = o.door || this.rng.pick(DOORS);
-    wbox(fr, f, op.u0 + 0.06, op.u1 - 0.06, 0, op.v1 - 0.06, 0.1, 0.15, { color: col, tile: 1.5, ao: 0.85 });
+    wboxR(fr, f, op.u0 + 0.06, op.u1 - 0.06, 0, op.v1 - 0.06, 0.1, 0.15, { color: col, tile: 1.5, ao: 0.85 });
     const fo = { color: FRAME, tile: 1, ao: 1 };
-    wbox(fr, f, op.u0, op.u0 + 0.07, 0, op.v1, 0.02, 0.16, fo);
-    wbox(fr, f, op.u1 - 0.07, op.u1, 0, op.v1, 0.02, 0.16, fo);
-    wbox(fr, f, op.u0, op.u1, op.v1 - 0.07, op.v1, 0.02, 0.16, fo);
+    wboxR(fr, f, op.u0, op.u0 + 0.07, 0, op.v1, 0.02, 0.16, fo);
+    wboxR(fr, f, op.u1 - 0.07, op.u1, 0, op.v1, 0.02, 0.16, fo);
+    wboxR(fr, f, op.u0, op.u1, op.v1 - 0.07, op.v1, 0.02, 0.16, fo);
     wbox(this.g('concrete'), f, op.u0 - 0.25, op.u1 + 0.25, 0, 0.16, -0.55, 0, { color: SILL, tile: 2, ao: 1 });
     const cx = f.dir === 'x' ? f.ox + (op.u0 + op.u1) / 2 : f.ox - f.sign * 0.27;
     const cz = f.dir === 'x' ? f.oz - f.sign * 0.27 : f.oz + (op.u0 + op.u1) / 2;
@@ -210,7 +220,7 @@ export class Kit {
 
   _shop(f, op, o) {
     const dd = op.dd || {};
-    wbox(this.g('corr'), f, op.u0, op.u1, 0, op.v1, 0.1, 0.16, { color: dd.col || lin(0x8d989c), tile: 1.2, ao: 0.8 });
+    wboxR(this.g('corr'), f, op.u0, op.u1, 0, op.v1, 0.1, 0.16, { color: dd.col || lin(0x8d989c), tile: 1.2, ao: 0.8 });
     const s = dd.sign || this.rng.pick(SIGNS);
     this.sign(f, (op.u0 + op.u1) / 2, op.v1 + 0.6, op.u1 - op.u0 + 0.4, 0.72, s[0], s[1], s[2]);
     this.awning(f, op.u0 - 0.25, op.u1 + 0.25, op.v1 + 0.2, dd.awning || this.rng.pick(AWNINGS));
@@ -233,7 +243,7 @@ export class Kit {
   sign(f, u, v, w, h, text, bg, fg) {
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshStandardMaterial({ map: makeSign(text, bg, fg), roughness: 0.75, metalness: 0 })
+      skyVisify(new THREE.MeshStandardMaterial({ map: makeSign(text, bg, fg), roughness: 0.75, metalness: 0 }))
     );
     const yaw = f.dir === 'x' ? (f.sign > 0 ? 0 : Math.PI) : f.sign > 0 ? Math.PI / 2 : -Math.PI / 2;
     const nx = f.dir === 'x' ? 0 : f.sign;
@@ -244,7 +254,7 @@ export class Kit {
     mesh.rotation.y = yaw;
     mesh.receiveShadow = true;
     this.extras.push(mesh);
-    wbox(this.g('wood'), f, u - w / 2 - 0.04, u + w / 2 + 0.04, v - h / 2 - 0.04, v + h / 2 + 0.04, -0.07, 0, { color: FRAME, tile: 1, ao: 1 });
+    wboxR(this.g('wood'), f, u - w / 2 - 0.04, u + w / 2 + 0.04, v - h / 2 - 0.04, v + h / 2 + 0.04, -0.07, 0, { color: FRAME, tile: 1, ao: 1 });
   }
 
   /**
@@ -337,7 +347,7 @@ export class Kit {
       const ua = u + dir * i * 0.3;
       const ub = ua + dir * 0.3;
       const top = (i + 1) * 0.25;
-      wbox(g, f, ua, ub, 0, top, -1.15, 0, { color: PAL.grey, tile: 3, ao: 0.8 });
+      wboxR(g, f, ua, ub, 0, top, -1.15, 0, { color: PAL.grey, tile: 3, ao: 0.8 });
       let x0;
       let x1;
       let z0;
@@ -377,14 +387,14 @@ export class Kit {
         this.g('dark').cyl(x, h + 1.84, z, 0.64, 0.3, 0.12, { color: PAL.dark, seg: 12 });
         for (const [dx, dz] of [[0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]) this.g('dark').box(x + dx, h + 0.25, z + dz, 0.06, 0.5, 0.06, { color: PAL.dark });
       } else if (k < 0.6) {
-        this.g('paint').box(x, h + 0.35, z, 1.1, 0.7, 0.8, { color: lin(0xc2c0b8), ry: rng.range(0, 3), tile: 2 });
+        this.g('paint').rbox(x, h + 0.35, z, 1.1, 0.7, 0.8, { color: lin(0xc2c0b8), ry: rng.range(0, 3), tile: 2 });
       } else if (k < 0.8) {
         const hh = rng.range(1.6, 2.3);
         this.g('dark').cyl(x, h + hh / 2, z, 0.025, 0.02, hh, { color: PAL.dark, seg: 5 });
         this.g('dark').box(x, h + hh * 0.8, z, 0.7, 0.02, 0.02, { color: PAL.dark });
         this.g('dark').box(x, h + hh * 0.65, z, 0.5, 0.02, 0.02, { color: PAL.dark });
       } else {
-        this.g('plaster').box(x, h + 1.1, z, 2.4, 2.2, 2.4, { color: PAL.grey, tile: 4, ao: 0.85 });
+        this.g('plaster').rbox(x, h + 1.1, z, 2.4, 2.2, 2.4, { color: PAL.grey, tile: 4, ao: 0.85 });
       }
     }
   }
