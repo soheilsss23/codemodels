@@ -16,6 +16,7 @@ if (process.argv[2] === 'turn') {
   for (let i = 0; i < 60; i++) m.animate(1 / 60, { x: 0, y: 0, z: 0, speed: 0, vx: 0, vz: 0, aim: 0, pitch: 0, yaw: 0 });
   m.root.updateMatrixWorld(true);
   const before = [P(m.footL), P(m.footR)];
+  const rest0 = [before[0].clone(), before[1].clone()]; // neutral stance measured before the turn
   let slid = 0, frames = 0;
   const N = Math.round(secs * 60);
   for (let i = 1; i <= N + 120; i++) {
@@ -35,7 +36,7 @@ if (process.argv[2] === 'turn') {
     frames++;
   }
   const L = m.feet[0], R = m.feet[1];
-  const errL = Math.hypot(L.x - (-0.092), L.z - 0.01), errR = Math.hypot(R.x - 0.092, R.z - 0.01);
+  const errL = Math.hypot(L.x - rest0[0].x, L.z - rest0[0].z), errR = Math.hypot(R.x - rest0[1].x, R.z - rest0[1].z);
   console.log(`turned ${deg} deg in ${secs} s then 2 s to settle`);
   console.log(`steps taken: ${m.steps} · most a planted foot moved between frames: ${(slid * 1000).toFixed(2)} mm`);
   console.log(`feet back at rest: L ${(errL * 100).toFixed(1)} cm, R ${(errR * 100).toFixed(1)} cm from the neutral stance · toe yaw L ${f2(L.yaw)} R ${f2(R.yaw)}`);

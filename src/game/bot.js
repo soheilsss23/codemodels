@@ -71,6 +71,8 @@ export class Bot {
     this.idleT = 0; // stands at a finished roam goal and scans before picking the next one
     this.scanYaw = 0;
     this.scanPh = 0;
+    this.ammo = 0;
+    this.reloadT = 0;
   }
 
   /** Eye height above the feet (lower while kneeling). */
@@ -88,6 +90,7 @@ export class Bot {
     this.spawnProt = MATCH.spawnProtect;
     const r = Math.random();
     this.def = BOT_DEFS[r < 0.5 ? 'ar' : r < 0.8 ? 'smg' : 'shotgun'];
+    this.ammo = this.def.mag;
     this.model = g.pool.acquire(this.team);
     this.model.setWeapon(this.def.id);
     this.model.revive(x, this.pos.y, z, yaw);
@@ -359,6 +362,12 @@ export class Bot {
     g.audio.play(def.sound, { pos: [_m.x, _m.y, _m.z], volume: 0.95, ref: 10, reverb: 0.3, occluded: occ });
     this.model.fire();
     this.spotT = g.time;
+    // ammunition: an empty magazine means a real reload pause
+    this.ammo--;
+    if (this.ammo <= 0) {
+      this.ammo = 0;
+      this.reloadT = this.def.reloadEmpty || this.def.reload;
+    }
   }
 
   update(dt) {
@@ -369,6 +378,13 @@ export class Bot {
       return;
     }
     this.spawnProt = Math.max(0, this.spawnProt - dt);
+    if (this.reloadT > 0) {
+      this.reloadT -= dt;
+      if (this.reloadT <= 0) {
+        this.reloadT = 0;
+        this.ammo = this.def.mag; // fresh magazine seated
+      }
+    }
     if (g.time - this.lastHurt > MATCH.regenDelay && this.health < MATCH.health) this.health = Math.min(MATCH.health, this.health + MATCH.regenRate * dt);
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
@@ -440,7 +456,7 @@ export class Bot {
       // fire control
       this.react -= dt;
       this.settle = Math.max(1, this.settle - dt * 1.5);
-      const mayFire = this.visible && this.react <= 0 && facing < 0.22 && (!t.isPlayer || this.token) && d < 72;
+      const mayFire = this.visible && this.react <= 0 && facing < 0.22 && this.reloadT <= 0 && (!t.isPlayer || this.token) && d < 72;
       if (mayFire) {
         if (this.burst <= 0) {
           this.pauseT -= dt;
@@ -502,6 +518,6 @@ export class Bot {
     this.yaw += clamp(angleDelta(this.yaw, dampAngle(this.yaw, wantYaw, this.state === 'fight' ? 11 : 7, dt)), -turnMax, turnMax);
     this.pitch = damp(this.pitch, clamp(wantPitch, -1, 1), 9, dt);
     this._move(dt, wx, wz, speed);
-    if (this.model) this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw, crouch: this.kneel ? 1 : 0 });
+    if (this.model) this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw, crouch: this.kneel ? 1 : 0, reload: this.reloadT > 0 ? 1 - this.reloadT / (this.def.reloadEmpty || this.def.reload) : 0 });
   }
 }

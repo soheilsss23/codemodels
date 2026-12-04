@@ -606,6 +606,7 @@ function materials(game) {
 // ---- IK helpers -------------------------------------------------------------------------------------
 const _m = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
+const _m3 = new THREE.Matrix4();
 const _eul = new THREE.Euler(0, 0, 0, 'YXZ');
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
@@ -622,6 +623,8 @@ const _ankL = new THREE.Vector3();
 const _ankR = new THREE.Vector3();
 const _sh = new THREE.Vector3();
 const _wr = new THREE.Vector3();
+const _wrG = new THREE.Vector3(); // reload gesture: magazine well
+const _wrN = new THREE.Vector3(); // reload gesture: normal support wrist to blend back to
 const _pole = new THREE.Vector3();
 const _hinge = new THREE.Vector3();
 const _pChest = new THREE.Vector3();
@@ -827,6 +830,7 @@ export class SoldierModel {
     this.wGrip = G.grip;
     this.wSupport = G.support;
     this.wMuzzle = G.muzzle;
+    this.wMag = G.magPos || [0, -0.1, -0.05];
     this.aimY = 0.2 - G.sightY; // rifle height that puts the sight line at eye level
   }
 
@@ -878,6 +882,7 @@ export class SoldierModel {
     const a = this.aimS;
     this.crouchS = damp(this.crouchS, s.crouch ? 1 : 0, 8, dt);
     const kn = this.crouchS * (1 - amp); // kneeling: left foot forward and flat, right knee down
+    const rel = clamp(s.reload || 0, 0, 1); // reload progress: 0 = off, 1 = magazine seated
     this.pitchS = damp(this.pitchS, clamp(s.pitch || 0, -1.2, 1.2), 12, dt);
     const pitch = this.pitchS;
     // travel direction in the body frame (x right, z back)
@@ -1128,6 +1133,13 @@ export class SoldierModel {
       _pGun.lerp(_v2, a);
       _qGun.slerp(_q, a);
     }
+    // reload: cant the weapon inboard and a little down while the magazine is swapped
+    if (rel > 0) {
+      const rk = sstep(0, 0.1, rel) * (1 - sstep(0.88, 1, rel));
+      _qGun.multiply(_q.setFromAxisAngle(_v2.set(0, 0, 1), 0.32 * rk));
+      _pGun.x -= 0.02 * rk;
+      _pGun.y -= 0.015 * rk;
+    }
     // recoil
     _v.set(0, 0, 0.03).applyQuaternion(_qGun);
     _pGun.addScaledVector(_v, this.kick * (0.35 + 0.65 * a));
@@ -1135,10 +1147,13 @@ export class SoldierModel {
     this.gun.position.copy(_pGun);
     this.gun.quaternion.copy(_qGun);
 
-    // ---- arms: both hands stay on the rifle ----
-    const arm = (side, grip, qHand, gripC, pole, armG, foreG, handG) => {
-      _wr.set(grip[0], grip[1], grip[2]).sub(_v.copy(gripC).applyQuaternion(qHand));
-      _wr.applyQuaternion(_qGun).add(_pGun);
+    // ---- arms: both hands stay on the rifle (unless the support hand is mid reload) ----
+    const arm = (side, grip, qHand, gripC, pole, armG, foreG, handG, wrOv) => {
+      if (wrOv) _wr.copy(wrOv);
+      else {
+        _wr.set(grip[0], grip[1], grip[2]).sub(_v.copy(gripC).applyQuaternion(qHand));
+        _wr.applyQuaternion(_qGun).add(_pGun);
+      }
       _sh.set(side * SHOULDER[0], SHOULDER[1], SHOULDER[2]);
       let ax = _wr.x - _sh.x;
       let ay = _wr.y - _sh.y;
@@ -1195,7 +1210,27 @@ export class SoldierModel {
         supZ = hi;
       }
     }
-    arm(-1, _v3.set(this.wSupport[0], this.wSupport[1] + 0.022, supZ).toArray(_sup), HAND_L, GRIP_C_L, POLE_L, this.armL, this.foreL, this.handL);
+    const supGrip = _v3.set(this.wSupport[0], this.wSupport[1] + 0.022, supZ).toArray(_sup);
+    // normal support wrist (what arm() would compute)
+    _wr.set(supGrip[0], supGrip[1], supGrip[2]).sub(_v.copy(GRIP_C_L).applyQuaternion(HAND_L)).applyQuaternion(_qGun).add(_pGun);
+    let wrOv = null;
+    if (rel > 0) {
+      // reload: the support hand strips the magazine, drops to the belt pouch for a fresh one,
+      // seats it and returns to the handguard (mag well follows the weapon, pouch follows the hips)
+      _wrN.copy(_wr);
+      _wrG.set(this.wMag[0] - 0.045, this.wMag[1] + 0.01, this.wMag[2] + 0.03).applyQuaternion(_qGun).add(_pGun);
+      _m3.copy(_m2).invert();
+      _v2.set(-0.095, -0.012, -0.115).applyMatrix4(this.hips.matrix).applyMatrix4(_m3);
+      if (rel < 0.16) _wr.lerp(_wrG, sstep(0, 0.16, rel));
+      else if (rel < 0.3) _wr.copy(_wrG);
+      else if (rel < 0.44) _wr.copy(_wrG).lerp(_v2, sstep(0.3, 0.44, rel));
+      else if (rel < 0.56) _wr.copy(_v2);
+      else if (rel < 0.7) _wr.copy(_v2).lerp(_wrG, sstep(0.56, 0.7, rel));
+      else if (rel < 0.82) _wr.copy(_wrG);
+      else _wr.copy(_wrG).lerp(_wrN, sstep(0.82, 1, rel));
+      wrOv = _wr;
+    }
+    arm(-1, supGrip, HAND_L, GRIP_C_L, POLE_L, this.armL, this.foreL, this.handL, wrOv);
   }
 
   /** Start the death fall. (dx,dz) is the bullet's travel direction. */

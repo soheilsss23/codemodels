@@ -326,7 +326,7 @@ export function botGun(id) {
     if (G.wood) g.append(G.wood);
     if (G.kind === 'mag') g.append(G.mag, xform(G.magPos[0], G.magPos[1], G.magPos[2]));
     if (G.fore) g.append(G.fore, xform(G.forePos[0], G.forePos[1], G.forePos[2]));
-    botCache[id] = { geometry: g.build(), grip: G.grip, support: G.support, muzzle: G.muzzle, sightY: G.sightY };
+    botCache[id] = { geometry: g.build(), grip: G.grip, support: G.support, muzzle: G.muzzle, sightY: G.sightY, magPos: G.magPos };
   }
   return botCache[id];
 }
