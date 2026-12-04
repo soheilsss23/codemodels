@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node tools/smoke.mjs",
-    "test:soldier": "node tools/dev/life.mjs && node tools/dev/transitions.mjs && node tools/dev/gait.mjs turn 180 0.35",
+    "test:soldier": "node tools/dev/life.mjs && node tools/dev/transitions.mjs && node tools/dev/gait.mjs turn 180 0.35 && node tools/dev/ik.mjs all",
     "shot": "node tools/shot.mjs"
   },
   "license": "MIT",

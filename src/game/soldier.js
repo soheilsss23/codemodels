@@ -60,6 +60,8 @@ const LOOKS = {
     accent: [0.05, 0.3, 1.0],
     skin: [0.36, 0.22, 0.15],
     beard: [0.05, 0.034, 0.024],
+    boot: [0.05, 0.04, 0.03], // dark brown
+    glove: [0.07, 0.073, 0.066], // dark olive-grey
     scarf: [0.07, 0.075, 0.06],
     face: 'bare',
     eyewear: 'shades',
@@ -72,15 +74,15 @@ const LOOKS = {
     helmet: [0.11, 0.085, 0.055],
     accent: [1.0, 0.07, 0.04],
     skin: [0.3, 0.18, 0.12],
-    beard: [0.022, 0.022, 0.024],
+    beard: [0.05, 0.05, 0.056], // balaclava knit
+    boot: [0.13, 0.1, 0.062], // coyote
+    glove: [0.11, 0.088, 0.058],
     scarf: [0.17, 0.035, 0.03],
     face: 'mask',
     eyewear: 'goggles',
   },
 };
-const BOOT = [0.018, 0.016, 0.014];
-const SOLE = [0.01, 0.01, 0.01];
-const GLOVE = [0.022, 0.022, 0.022];
+const SOLE = [0.012, 0.012, 0.012];
 const PAD = [0.026, 0.027, 0.029];
 const DARK = [0.012, 0.012, 0.014];
 const WHITE = [1, 1, 1];
@@ -234,9 +236,9 @@ function buildParts(team) {
   const pouch = C(L.pouch);
   const helmet = C(L.helmet);
   const web = C(mulc(L.vest, 1.9));
-  const boot = C(BOOT);
+  const boot = C(L.boot);
   const sole = C(SOLE);
-  const glove = C(GLOVE);
+  const glove = C(L.glove);
   const pad = C(PAD);
   const dark = C(DARK);
   const skin = C(L.skin);
@@ -322,79 +324,118 @@ function buildParts(team) {
 
   // ---------- head: face, helmet, headset ----------
   const head = new GeoBuilder();
+  // A band of boxes along a superellipse arc (the shape of the head's cross-section), for wrap-around
+  // eyewear. pts are [x, z] pairs; `notch` lifts the middle segments clear of the nose.
+  const band = (g, pts, y, h, t, col, notch = 0) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, z0] = pts[i];
+      const [x1, z1] = pts[i + 1];
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const mid = notch > 0 && Math.abs(x0 + x1) < 0.024;
+      g.box((x0 + x1) / 2, y + (mid ? notch / 2 : 0), (z0 + z1) / 2, Math.hypot(dx, dz) + 0.0015, mid ? h - notch : h, t, { color: col, ry: Math.atan2(-dz, dx) });
+    }
+  };
+  const arc = (Rx, Rz, cz0, e, a0, a1, n) => {
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + ((a1 - a0) * i) / n;
+      const sn = Math.sin(a);
+      const cs = Math.cos(a);
+      out.push([Rx * Math.sign(sn) * Math.pow(Math.abs(sn), e), cz0 - Rz * Math.pow(Math.abs(cs), e)]);
+    }
+    return out;
+  };
   flat(head, () => {
     const fc = mask ? C(L.beard) : skin;
+    // skull and face: chin, jaw, cheeks, temples, crown (the face is flatter than the back of the head)
     tube(
       head,
-      [[-0.035, 0, -0.03, 0.035, 0.04], [-0.01, 0, -0.022, 0.058, 0.066], [0.03, 0, -0.014, 0.07, 0.084], [0.07, 0, -0.008, 0.075, 0.092], [0.11, 0, -0.002, 0.076, 0.095], [0.15, 0, 0.004, 0.074, 0.094], [0.185, 0, 0.008, 0.066, 0.086], [0.205, 0, 0.01, 0.045, 0.06]],
-      { color: fc, seg: 14, capTop: true, capBottom: true },
+      [
+        [-0.04, 0, -0.034, 0.03, 0.034, 0, 0.2],
+        [-0.018, 0, -0.026, 0.052, 0.06, 0.1, 0.3],
+        [0.012, 0, -0.018, 0.066, 0.078, 0.15, 0.35],
+        [0.045, 0, -0.012, 0.073, 0.087, 0.15, 0.35],
+        [0.08, 0, -0.008, 0.0765, 0.092, 0.1, 0.3],
+        [0.115, 0, -0.003, 0.0765, 0.095, 0.1, 0.25],
+        [0.155, 0, 0.003, 0.074, 0.094],
+        [0.19, 0, 0.008, 0.064, 0.084],
+        [0.208, 0, 0.01, 0.04, 0.055],
+      ],
+      { color: fc, seg: 20, capTop: true, capBottom: true },
     );
-    head.rbox(0, 0.062, -0.098, 0.024, 0.046, 0.026, { color: fc, bevel: 0.008 });
-    head.box(0, 0.108, -0.096, 0.1, 0.014, 0.014, { color: fc });
-    if (mask) {
-      head.box(0, 0.09, -0.0945, 0.1, 0.03, 0.008, { color: skin });
-      for (const sx of [-1, 1]) head.box(sx * 0.031, 0.09, -0.0995, 0.022, 0.009, 0.004, { color: dark });
-    } else {
-      // trimmed beard along the jaw, moustache, mouth
-      tube(head, [[-0.042, 0, -0.028, 0.04, 0.046], [-0.012, 0, -0.024, 0.062, 0.071], [0.018, 0, -0.019, 0.071, 0.085], [0.036, 0, -0.015, 0.072, 0.087]], { color: C(L.beard), seg: 12 });
-      head.box(0, 0.04, -0.1, 0.052, 0.012, 0.012, { color: C(L.beard) });
-      head.box(0, 0.024, -0.099, 0.03, 0.005, 0.006, { color: C([0.14, 0.06, 0.05]) });
-      for (const sx of [-1, 1]) head.box(sx * 0.031, 0.09, -0.097, 0.022, 0.009, 0.006, { color: dark });
+    // nose: bridge, tip, base
+    tube(head, [[0.106, 0, -0.097, 0.008, 0.006], [0.086, 0, -0.104, 0.0095, 0.011], [0.062, 0, -0.108, 0.0135, 0.017], [0.05, 0, -0.106, 0.015, 0.016], [0.043, 0, -0.098, 0.011, 0.009]], { color: fc, seg: 8, capTop: true, capBottom: true });
+    head.rbox(0, 0.111, -0.096, 0.112, 0.016, 0.014, { color: fc, bevel: 0.005 }); // brow
+    if (!mask) {
+      // beard along the jaw and chin, moustache, mouth, sideburns, hair at the nape
+      const bd = C(L.beard);
+      tube(head, [[-0.048, 0, -0.037, 0.034, 0.039, 0, 0.2], [-0.023, 0, -0.03, 0.0575, 0.066, 0.1, 0.3], [0.008, 0, -0.021, 0.0705, 0.083, 0.15, 0.35], [0.034, 0, -0.016, 0.0755, 0.089, 0.15, 0.35]], { color: bd, seg: 16 });
+      head.rbox(0, -0.016, -0.083, 0.066, 0.06, 0.04, { color: bd, bevel: 0.014 });
+      head.rbox(0, 0.035, -0.1025, 0.056, 0.014, 0.012, { color: bd, bevel: 0.004 });
+      head.box(0, 0.02, -0.1065, 0.03, 0.005, 0.004, { color: C([0.13, 0.055, 0.045]) });
+      for (const sx of [-1, 1]) head.box(sx * 0.0755, 0.068, -0.03, 0.006, 0.075, 0.03, { color: bd });
+      head.rbox(0, 0.072, 0.062, 0.13, 0.09, 0.07, { color: bd, bevel: 0.022 });
     }
-    // high-cut ballistic helmet
+    // high-cut ballistic helmet: shell, rim, side rails, NVG shroud, velcro, counterweight
     const hc = helmet;
-    tube(head, [[0.118, 0, 0.01, 0.093, 0.118, 0.25], [0.15, 0, 0.01, 0.097, 0.118, 0.2], [0.185, 0, 0.01, 0.096, 0.117, 0.15], [0.215, 0, 0.01, 0.085, 0.105, 0.1], [0.238, 0, 0.01, 0.062, 0.078, 0.05], [0.25, 0, 0.01, 0.03, 0.038]], { color: hc, seg: 16, capTop: true });
-    tube(head, [[0.112, 0, 0.01, 0.095, 0.12, 0.25], [0.124, 0, 0.01, 0.095, 0.12, 0.25]], { color: mulc(hc, 0.55), seg: 16 });
-    head.rbox(0, 0.088, 0.092, 0.15, 0.075, 0.06, { color: hc, bevel: 0.016 });
-    const cup = C([0.03, 0.032, 0.03]);
+    tube(head, [[0.112, 0, 0.012, 0.1, 0.124, 0.25], [0.15, 0, 0.012, 0.104, 0.127, 0.2], [0.19, 0, 0.012, 0.103, 0.125, 0.15], [0.222, 0, 0.012, 0.09, 0.111, 0.1], [0.245, 0, 0.012, 0.064, 0.08, 0.05], [0.256, 0, 0.012, 0.03, 0.038]], { color: hc, seg: 20, capTop: true });
+    tube(head, [[0.105, 0, 0.012, 0.1015, 0.1255, 0.25], [0.118, 0, 0.012, 0.1015, 0.1255, 0.25]], { color: mulc(hc, 0.55), seg: 20 });
+    head.box(0, 0.2555, 0.02, 0.05, 0.004, 0.06, { color: mulc(hc, 1.7) });
+    head.rbox(0, 0.166, -0.117, 0.05, 0.045, 0.014, { color: dark, bevel: 0.004 });
+    head.box(0, 0.166, -0.126, 0.028, 0.02, 0.006, { color: C([0.06, 0.06, 0.06]) });
+    head.rbox(0, 0.138, 0.137, 0.075, 0.05, 0.024, { color: dark, bevel: 0.006 });
     for (const sx of [-1, 1]) {
-      head.rbox(sx * 0.099, 0.142, 0.012, 0.01, 0.022, 0.12, { color: dark, bevel: 0.003 });
-      head.rbox(sx * 0.093, 0.075, 0.02, 0.032, 0.08, 0.066, { color: cup, bevel: 0.012 });
-      head.box(sx * 0.11, 0.075, 0.02, 0.004, 0.05, 0.04, { color: dark });
-      head.box(sx * 0.1, 0.122, 0.03, 0.008, 0.04, 0.012, { color: dark });
-      head.box(sx * 0.075, 0.06, -0.012, 0.006, 0.1, 0.014, { color: dark });
+      head.rbox(sx * 0.1045, 0.134, 0.02, 0.008, 0.02, 0.13, { color: dark, bevel: 0.003 });
+      head.box(sx * 0.1035, 0.196, 0.02, 0.004, 0.03, 0.07, { color: mulc(hc, 1.7) });
+      // chin strap down to the chin cup
+      head.box(sx * 0.0785, 0.05, -0.05, 0.004, 0.115, 0.011, { color: dark, rz: -sx * 0.22, rx: 0.3 });
+      // headset: ear cup under the helmet's cut, arm up to the rail
+      head.rbox(sx * 0.09, 0.07, 0.022, 0.03, 0.076, 0.064, { color: C([0.03, 0.032, 0.03]), bevel: 0.012 });
+      head.box(sx * 0.106, 0.07, 0.022, 0.004, 0.05, 0.04, { color: dark });
+      head.box(sx * 0.101, 0.116, 0.03, 0.008, 0.04, 0.012, { color: dark });
     }
-    head.rbox(0, 0.165, -0.113, 0.05, 0.042, 0.014, { color: dark, bevel: 0.004 });
-    head.box(0, 0.165, -0.122, 0.03, 0.02, 0.006, { color: C([0.06, 0.06, 0.06]) });
-    head.box(0, 0.246, 0.02, 0.05, 0.004, 0.07, { color: mulc(hc, 1.7) });
-    for (const sx of [-1, 1]) head.box(sx * 0.0965, 0.195, 0.02, 0.004, 0.03, 0.07, { color: mulc(hc, 1.7) });
-    head.rbox(0, 0.14, 0.129, 0.05, 0.035, 0.02, { color: dark, bevel: 0.004 });
-    head.box(-0.078, 0.045, -0.05, 0.006, 0.006, 0.1, { color: dark, ry: -0.35 });
-    head.rbox(-0.058, 0.04, -0.1, 0.016, 0.014, 0.014, { color: dark, bevel: 0.004 });
-    head.box(0, 0.0, -0.062, 0.1, 0.012, 0.012, { color: dark });
+    head.rbox(0, -0.03, mask ? -0.084 : -0.1, 0.07, 0.018, 0.03, { color: dark, bevel: 0.006 });
+    // boom microphone on the left
+    head.box(-0.084, 0.044, -0.05, 0.006, 0.006, 0.1, { color: dark, ry: -0.35 });
+    head.rbox(-0.064, 0.04, -0.098, 0.016, 0.014, 0.014, { color: dark, bevel: 0.004 });
   });
   const headK = new GeoBuilder();
-  headK.box(0, 0.1, 0.1235, 0.075, 0.03, 0.004, { color: WHITE });
-  for (const sx of [-1, 1]) headK.box(sx * 0.0985, 0.172, 0.02, 0.004, 0.02, 0.05, { color: WHITE });
+  headK.box(0, 0.192, 0.1395, 0.075, 0.03, 0.004, { color: WHITE });
+  for (const sx of [-1, 1]) headK.box(sx * 0.1045, 0.172, 0.03, 0.004, 0.024, 0.05, { color: WHITE });
   const glass = new GeoBuilder();
   const lens = new GeoBuilder();
   if (L.eyewear === 'shades') {
-    for (const sx of [-1, 1]) glass.rbox(sx * 0.033, 0.09, -0.103, 0.052, 0.032, 0.012, { color: WHITE, bevel: 0.005 });
-    glass.box(0, 0.1, -0.106, 0.02, 0.008, 0.01, { color: WHITE });
-    for (const sx of [-1, 1]) glass.box(sx * 0.079, 0.092, -0.07, 0.006, 0.008, 0.065, { color: WHITE });
+    // wrap-around ballistic glasses: one curved lens with a nose notch, a brow bar, temple arms
+    band(glass, arc(0.0835, 0.1, -0.0055, 0.62, -1.0, 1.0, 10), 0.089, 0.034, 0.007, WHITE, 0.012);
+    flat(head, () => band(head, arc(0.083, 0.0995, -0.0055, 0.62, -1.0, 1.0, 10), 0.1075, 0.006, 0.011, dark));
+    for (const sx of [-1, 1]) head.box(sx * 0.079, 0.094, -0.035, 0.005, 0.009, 0.08, { color: dark });
   } else {
-    glass.rbox(0, 0.09, -0.106, 0.13, 0.052, 0.014, { color: WHITE, bevel: 0.006 });
-    lens.rbox(0, 0.09, -0.114, 0.114, 0.036, 0.008, { color: WHITE, bevel: 0.004 });
-    for (const sx of [-1, 1]) glass.box(sx * 0.084, 0.092, -0.06, 0.012, 0.028, 0.075, { color: WHITE });
+    // goggles: a deep frame, an amber lens, a strap round the back of the head
+    flat(head, () => {
+      band(head, arc(0.086, 0.103, -0.0055, 0.62, -0.95, 0.95, 10), 0.09, 0.056, 0.016, dark);
+      band(head, arc(0.0815, 0.0985, -0.005, 0.62, 0.95, 2 * PI - 0.95, 16), 0.092, 0.028, 0.006, dark);
+    });
+    band(lens, arc(0.0885, 0.1085, -0.0055, 0.62, -0.8, 0.8, 10), 0.09, 0.038, 0.008, WHITE, 0.008);
   }
 
   // ---------- arms ----------
   const upperArm = (side) => {
     const g = new GeoBuilder();
-    tube(g, [[-0.29, 0, 0, 0.043, 0.045], [-0.2, 0, 0.002, 0.05, 0.052], [-0.09, 0, 0.002, 0.057, 0.059], [-0.02, 0, 0, 0.061, 0.063], [0.04, 0, 0, 0.052, 0.056]], { color: shirt, seg: 10, capTop: true });
+    tube(g, [[-0.29, 0, 0, 0.047, 0.049], [-0.2, 0, 0.002, 0.054, 0.056], [-0.09, 0, 0.002, 0.061, 0.063], [-0.02, 0, 0, 0.064, 0.066], [0.04, 0, 0, 0.054, 0.058]], { color: shirt, seg: 10, capTop: true });
     flat(g, () => {
-      g.rbox(side * 0.053, -0.11, 0, 0.012, 0.085, 0.075, { color: shirt, bevel: 0.004 });
+      g.rbox(side * 0.056, -0.11, 0, 0.012, 0.085, 0.075, { color: shirt, bevel: 0.004 });
       g.rbox(0, -0.262, 0.03, 0.07, 0.09, 0.034, { color: pad, bevel: 0.012 });
       g.box(0, -0.245, 0.049, 0.05, 0.012, 0.004, { color: dark });
       tube(g, [[-0.212, 0, 0, 0.053, 0.055], [-0.198, 0, 0, 0.053, 0.055]], { color: web, seg: 10 });
     });
     const k = new GeoBuilder();
-    k.box(side * 0.0605, -0.11, 0, 0.005, 0.06, 0.055, { color: WHITE });
+    k.box(side * 0.064, -0.11, 0, 0.005, 0.06, 0.055, { color: WHITE });
     return [g, k];
   };
   const foreArm = () => {
     const g = new GeoBuilder();
-    tube(g, [[-0.265, 0, 0, 0.033, 0.035], [-0.2, 0, 0.002, 0.04, 0.042], [-0.09, 0, 0.004, 0.048, 0.05], [-0.015, 0, 0, 0.047, 0.05], [0.02, 0, 0, 0.04, 0.044]], { color: shirt, seg: 10, capTop: true, capBottom: true });
+    tube(g, [[-0.265, 0, 0, 0.036, 0.038], [-0.2, 0, 0.002, 0.043, 0.045], [-0.09, 0, 0.004, 0.051, 0.053], [-0.015, 0, 0, 0.05, 0.053], [0.02, 0, 0, 0.042, 0.046]], { color: shirt, seg: 10, capTop: true, capBottom: true });
     flat(g, () => {
       tube(g, [[-0.238, 0, 0, 0.036, 0.038], [-0.214, 0, 0, 0.038, 0.04]], { color: web, seg: 10 });
       g.rbox(0, -0.2, -0.041, 0.03, 0.034, 0.012, { color: dark, bevel: 0.004 });
@@ -432,31 +473,31 @@ function buildParts(team) {
   // ---------- legs ----------
   const thigh = (side) => {
     const g = new GeoBuilder();
-    tube(g, [[-0.435, 0, 0, 0.062, 0.066], [-0.33, 0, -0.004, 0.068, 0.074], [-0.2, 0, -0.004, 0.078, 0.084], [-0.07, 0, 0, 0.086, 0.092], [0.035, 0, 0, 0.08, 0.086]], { color: trousers, seg: 12, capTop: true });
+    tube(g, [[-0.435, 0, 0, 0.068, 0.072], [-0.33, 0, -0.004, 0.074, 0.08], [-0.2, 0, -0.004, 0.084, 0.09], [-0.07, 0, 0, 0.091, 0.097], [0.035, 0, 0, 0.085, 0.09]], { color: trousers, seg: 12, capTop: true });
     flat(g, () => {
       if (side > 0) {
         // drop-leg holster with the pistol grip showing
-        g.rbox(side * 0.092, -0.15, -0.005, 0.034, 0.16, 0.08, { color: dark, bevel: 0.008 });
-        g.rbox(side * 0.096, -0.06, 0.012, 0.03, 0.07, 0.05, { color: C([0.03, 0.03, 0.032]), bevel: 0.006, rx: 0.18 });
-        tube(g, [[-0.3, 0, 0, 0.071, 0.077], [-0.278, 0, 0, 0.072, 0.078]], { color: web, seg: 12 });
-        tube(g, [[-0.21, 0, 0, 0.08, 0.086], [-0.19, 0, 0, 0.081, 0.087]], { color: web, seg: 12 });
+        g.rbox(side * 0.097, -0.15, -0.005, 0.034, 0.16, 0.08, { color: dark, bevel: 0.008 });
+        g.rbox(side * 0.101, -0.06, 0.012, 0.03, 0.07, 0.05, { color: C([0.03, 0.03, 0.032]), bevel: 0.006, rx: 0.18 });
+        tube(g, [[-0.3, 0, 0, 0.077, 0.083], [-0.278, 0, 0, 0.078, 0.084]], { color: web, seg: 12 });
+        tube(g, [[-0.21, 0, 0, 0.086, 0.092], [-0.19, 0, 0, 0.087, 0.093]], { color: web, seg: 12 });
       } else {
-        g.rbox(side * 0.081, -0.2, 0, 0.022, 0.15, 0.11, { color: mulc(trousers, 1.15), bevel: 0.006 });
-        g.box(side * 0.094, -0.15, 0, 0.004, 0.014, 0.1, { color: mulc(trousers, 0.75) });
+        g.rbox(side * 0.087, -0.2, 0, 0.022, 0.15, 0.11, { color: mulc(trousers, 1.15), bevel: 0.006 });
+        g.box(side * 0.1, -0.15, 0, 0.004, 0.014, 0.1, { color: mulc(trousers, 0.75) });
       }
-      g.rbox(0, -0.395, -0.052, 0.094, 0.12, 0.04, { color: pad, bevel: 0.016 });
-      g.rbox(0, -0.395, -0.075, 0.06, 0.07, 0.012, { color: dark, bevel: 0.005 });
+      g.rbox(0, -0.395, -0.056, 0.1, 0.12, 0.04, { color: pad, bevel: 0.016 });
+      g.rbox(0, -0.395, -0.079, 0.064, 0.07, 0.012, { color: dark, bevel: 0.005 });
     });
     return g;
   };
   const shin = () => {
     const g = new GeoBuilder();
-    tube(g, [[-0.4, 0, 0.004, 0.05, 0.054], [-0.3, 0, 0.008, 0.056, 0.062], [-0.17, 0, 0.012, 0.061, 0.07], [-0.07, 0, 0.006, 0.062, 0.068], [0.02, 0, 0, 0.06, 0.064]], { color: trousers, seg: 12, capTop: true });
+    tube(g, [[-0.4, 0, 0.004, 0.056, 0.06], [-0.3, 0, 0.008, 0.062, 0.068], [-0.17, 0, 0.012, 0.066, 0.075], [-0.07, 0, 0.006, 0.066, 0.072], [0.02, 0, 0, 0.064, 0.068]], { color: trousers, seg: 12, capTop: true });
     flat(g, () => {
-      tube(g, [[-0.405, 0, 0.004, 0.054, 0.058], [-0.372, 0, 0.004, 0.057, 0.061]], { color: mulc(trousers, 0.8), seg: 12 });
-      g.rbox(0, -0.04, -0.05, 0.09, 0.11, 0.038, { color: pad, bevel: 0.016 });
-      g.box(0, -0.115, -0.04, 0.07, 0.02, 0.03, { color: web });
-      tube(g, [[-0.445, 0, 0.004, 0.05, 0.056], [-0.375, 0, 0.004, 0.053, 0.059]], { color: boot, seg: 10 });
+      tube(g, [[-0.405, 0, 0.004, 0.06, 0.064], [-0.372, 0, 0.004, 0.063, 0.067]], { color: mulc(trousers, 0.8), seg: 12 });
+      g.rbox(0, -0.04, -0.055, 0.096, 0.11, 0.038, { color: pad, bevel: 0.016 });
+      g.box(0, -0.115, -0.045, 0.074, 0.02, 0.03, { color: web });
+      tube(g, [[-0.445, 0, 0.004, 0.056, 0.062], [-0.375, 0, 0.004, 0.059, 0.065]], { color: boot, seg: 10 });
     });
     return g;
   };
@@ -615,7 +656,7 @@ const POLE_L = new THREE.Vector3(-0.45, -0.85, 0.1);
 
 // Rifle poses in chest space (the aim pose is built in root space so it points exactly where the
 // soldier looks).
-const LOW = { p: [0.07, 0.14, -0.26], r: [-0.7, 0.35, 0.1] };
+const LOW = { p: [0.13, -0.04, -0.2], r: [-0.6, 0.4, 0.1] }; // stock in the shoulder pocket, muzzle at the ground ahead
 const SPRINT = { p: [0.02, 0.17, -0.2], r: [0.5, 0.75, -0.25] };
 const AIM_PIVOT = [0.05, 0.2, 0];
 const AIM_OFF = [0.05, 0.115, -0.27];
@@ -639,7 +680,7 @@ const _ft = { h: 0, p: 0 };
 /** One foot's state. x / z / yaw are held in the body's frame but describe a spot on the ground. */
 const newFoot = (side) => ({
   side,
-  x: side * HIP_X,
+  x: side * HIP_X * 1.4,
   z: 0.01,
   yaw: -side * 0.13, // toes out a little
   h: 0,
@@ -653,7 +694,7 @@ const newFoot = (side) => ({
   z0: 0,
   yaw0: 0,
   p0: 0,
-  tx: side * HIP_X, // where the foot is heading (smoothed)
+  tx: side * HIP_X * 1.4, // where the foot is heading (smoothed)
   tz: 0.01,
   cool: 0,
   armed: true, // may lift off when the gait asks for it
@@ -867,8 +908,8 @@ export class SoldierModel {
     const pk = lerp(0.6, 1, runK);
     this.cadence = cadence;
     this.duty = duty;
-    const narrow = lerp(1, 0.62, runK * amp);
-    const stag = 0.1 * a * (1 - amp); // left foot forward in the firing stance
+    const narrow = lerp(1.4, lerp(1, 0.62, runK), amp); // feet shoulder-width apart when standing, closer when moving
+    const stag = 0.14 * a * (1 - amp); // left foot forward in the firing stance
     const yawDir = dz > 0 ? Math.atan2(dx, dz) : Math.atan2(-dx, -dz);
     const footYaw = yawDir * 0.45 * amp;
     // ---- feet ----
@@ -965,14 +1006,14 @@ export class SoldierModel {
     const hips = this.hips;
     const sn = Math.sin(ph * TAU);
     const cs = Math.cos(ph * TAU);
-    const lean = lerp(0.03, 0.2, runK) * amp * fwd + 0.05 * a + clamp(this.accS, -10, 10) * 0.008;
+    const lean = 0.035 + lerp(0.03, 0.2, runK) * amp * fwd + 0.07 * a + clamp(this.accS, -10, 10) * 0.008;
     const sideLean = -0.09 * amp * dx - clamp(this.turnS, -5, 5) * 0.018;
     const gaitYaw = -cs * lerp(0.1, 0.17, runK) * amp * fwd;
     const hipRoll = -sn * 0.045 * amp;
     hips.rotation.set(-lean * 0.3, gaitYaw - 0.3 * a, hipRoll + sideLean * 0.4, 'YXZ');
     // a runner's pelvis is lowest at mid-stance and highest in the flight phase (walking gets its bob from the leg reach below)
     const bob = -0.04 * runK * amp * Math.cos(2 * TAU * (ph - duty * 0.5));
-    hips.position.set(-sn * lerp(0.016, 0.008, runK) * amp, HIP_Y - 0.01 * amp - 0.035 * runK * amp - 0.012 * a + bob, 0.012 * runK * amp);
+    hips.position.set(-sn * lerp(0.016, 0.008, runK) * amp, HIP_Y - 0.02 - 0.01 * amp - 0.035 * runK * amp - 0.022 * a + bob, 0.012 * runK * amp);
     // never ask a leg to reach further than it can: the pelvis sinks until both feet are reachable
     const reach = (side, ank) => {
       _hip.set(side * HIP_X, -HIP_DROP, 0).applyQuaternion(hips.quaternion).add(hips.position);
@@ -1015,7 +1056,7 @@ export class SoldierModel {
     // ---- legs ----
     const leg = (side, ank, p, yaw, legG, shinG, footG) => {
       _hip.set(side * HIP_X, -HIP_DROP, 0).applyQuaternion(hips.quaternion).add(hips.position);
-      _pole.set(side * (0.16 + 0.12 * amp) + dx * 0.35 * amp, 0, -1).normalize();
+      _pole.set(side * (0.26 + 0.02 * amp) + dx * 0.35 * amp, 0, -1).normalize();
       let ax = ank.x - _hip.x;
       let ay = ank.y - _hip.y;
       let az = ank.z - _hip.z;
@@ -1116,7 +1157,30 @@ export class SoldierModel {
       handG.quaternion.copy(_qF).invert().multiply(_qH.copy(_qGun).multiply(qHand));
     };
     arm(1, this.wGrip, HAND_R, GRIP_C_R, POLE_R, this.armR, this.foreR, this.handR);
-    arm(-1, _v3.set(this.wSupport[0], this.wSupport[1] + 0.022, Math.max(this.wSupport[2], -0.27)).toArray(_sup), HAND_L, GRIP_C_L, POLE_L, this.armL, this.foreL, this.handL);
+    // support hand: as far forward on the handguard as the left arm can comfortably reach
+    let supZ = Math.max(this.wSupport[2], -0.25);
+    {
+      const off = _v.copy(GRIP_C_L).applyQuaternion(HAND_L).applyQuaternion(_qGun); // palm offset in chest space
+      const ox = off.x;
+      const oy = off.y;
+      const oz = off.z;
+      const dist = (z) => {
+        _v2.set(this.wSupport[0], this.wSupport[1] + 0.022, z).applyQuaternion(_qGun).add(_pGun);
+        return Math.hypot(_v2.x - ox + SHOULDER[0], _v2.y - oy - SHOULDER[1], _v2.z - oz - SHOULDER[2]);
+      };
+      const lim = ARM_MAX * 0.985;
+      if (dist(supZ) > lim) {
+        let lo = supZ;
+        let hi = -0.04;
+        for (let i = 0; i < 8; i++) {
+          const mid = (lo + hi) / 2;
+          if (dist(mid) > lim) lo = mid;
+          else hi = mid;
+        }
+        supZ = hi;
+      }
+    }
+    arm(-1, _v3.set(this.wSupport[0], this.wSupport[1] + 0.022, supZ).toArray(_sup), HAND_L, GRIP_C_L, POLE_L, this.armL, this.foreL, this.handL);
   }
 
   /** Start the death fall. (dx,dz) is the bullet's travel direction. */
