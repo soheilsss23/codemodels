@@ -68,6 +68,9 @@ export class Bot {
     this.aimHead = false;
     this.kneel = false;
     this.crouchT = 0.5 + Math.random() * 2;
+    this.idleT = 0; // stands at a finished roam goal and scans before picking the next one
+    this.scanYaw = 0;
+    this.scanPh = 0;
   }
 
   /** Eye height above the feet (lower while kneeling). */
@@ -88,6 +91,10 @@ export class Bot {
     this.model = g.pool.acquire(this.team);
     this.model.setWeapon(this.def.id);
     this.model.revive(x, this.pos.y, z, yaw);
+    // fresh out of spawn: get your bearings before moving off
+    this.idleT = 0.6 + Math.random() * 1.4;
+    this.scanYaw = yaw;
+    this.scanPh = Math.random() * 6.283;
     this.stuckX = x;
     this.stuckZ = z;
   }
@@ -248,6 +255,7 @@ export class Bot {
       this.visible = false;
       this._release();
     }
+    if (this.target) this.idleT = 0; // contact cancels the sightseeing pause
     if (this.target && this.visible) {
       this.state = 'fight';
       const d = Math.hypot(this.target.pos.x - this.pos.x, this.target.pos.z - this.pos.z);
@@ -266,7 +274,7 @@ export class Bot {
     } else {
       this.state = 'roam';
       this.target = null;
-      if (!this.path || this.pi >= this.path.length) {
+      if (this.idleT <= 0 && (!this.path || this.pi >= this.path.length)) {
         const goal = this._pickGoal();
         if (!this._goto(goal.x, goal.z)) this.path = null;
       }
@@ -456,13 +464,28 @@ export class Bot {
         const px = wp.x - this.pos.x;
         const pz = wp.z - this.pos.z;
         const pd = Math.hypot(px, pz);
-        if (pd < 0.45) this.pi++;
-        else {
+        if (pd < 0.45) {
+          this.pi++;
+          if (this.state === 'roam' && this.pi >= this.path.length) {
+            // arrived: stand a moment and look around before moving on
+            this.idleT = 1.2 + Math.random() * 1.8;
+            this.scanYaw = this.yaw;
+            this.scanPh = Math.random() * 6.283;
+          }
+        } else {
           wx = px / pd;
           wz = pz / pd;
-          speed = (this.state === 'hunt' ? 4.6 : 3.7) * diff.speed;
+          // sprint the long leg of a route (weapon in the sprint carry), jog the last stretch
+          const lp = this.path[this.path.length - 1];
+          const far = Math.hypot(lp.x - this.pos.x, lp.z - this.pos.z) > 8;
+          speed = (this.state === 'hunt' ? (far ? 5.4 : 4.6) : far ? 6.2 : 3.7) * diff.speed;
           wantYaw = Math.atan2(-wx, -wz);
         }
+      } else if (this.idleT > 0) {
+        // holding at the goal: a slow sweep of the head, weapon still at the low ready
+        this.idleT -= dt;
+        speed = 0;
+        wantYaw = this.scanYaw + Math.sin(g.time * 1.25 + this.scanPh) * 0.5;
       }
       // unstick
       this.stuckT += dt;
