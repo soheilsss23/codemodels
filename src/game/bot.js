@@ -451,7 +451,9 @@ export class Bot {
       }
       this.settle = Math.max(1, this.settle - dt);
     }
-    this.yaw = dampAngle(this.yaw, wantYaw, this.state === 'fight' ? 11 : 7, dt);
+    // turn like a person: quick, but never an instant snap (the feet have to follow)
+    const turnMax = (this.state === 'fight' ? 9.5 : 7.5) * (0.8 + 0.2 * diff.speed) * dt;
+    this.yaw += clamp(angleDelta(this.yaw, dampAngle(this.yaw, wantYaw, this.state === 'fight' ? 11 : 7, dt)), -turnMax, turnMax);
     this.pitch = damp(this.pitch, clamp(wantPitch, -1, 1), 9, dt);
     this._move(dt, wx, wz, speed);
     if (this.model) this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw });

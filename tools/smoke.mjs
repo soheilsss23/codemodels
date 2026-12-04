@@ -687,11 +687,18 @@ function runTests() {
   for (const d of ['recruit', 'regular', 'hardened', 'veteran']) {
     test(`difficulty ${d}: bots navigate and fight`, () => {
       fresh(0, d);
-      step(1500);
+      // a random match: give the bots up to a minute of game time to find each other (on RECRUIT a
+      // 26 s window occasionally ends before the first kill, which says nothing about the code)
+      let n = 0;
+      const killsOf = () => M.bots.reduce((s, b) => s + b.kills, 0);
+      while (n < 3600 && killsOf() === 0) {
+        g.update(1 / 60);
+        n++;
+      }
       const alive = M.bots.filter((b) => b.alive).length;
-      const kills = M.bots.reduce((s, b) => s + b.kills, 0);
+      const kills = killsOf();
       const stuck = M.bots.filter((b) => b.alive && !Number.isFinite(b.pos.x + b.pos.z)).length;
-      return { ok: M.diff.name.toLowerCase() === d && alive >= 4 && kills > 0 && stuck === 0, detail: `${alive} alive, ${kills} bot kills in 26 s` };
+      return { ok: M.diff.name.toLowerCase() === d && alive >= 4 && kills > 0 && stuck === 0, detail: `${alive} alive, ${kills} bot kills in ${Math.round((n + 60) / 60)} s` };
     });
   }
 

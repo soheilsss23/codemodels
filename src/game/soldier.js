@@ -620,25 +620,44 @@ const SPRINT = { p: [0.02, 0.17, -0.2], r: [0.5, 0.75, -0.25] };
 const AIM_PIVOT = [0.05, 0.2, 0];
 const AIM_OFF = [0.05, 0.115, -0.27];
 
-/** One foot's path through a gait cycle. Writes into `out`: f = fore-aft offset, h = lift, p = pitch. */
-function footCycle(ph, ft, duty, lift, pk, out) {
-  if (ph < duty) {
-    const u = ph / duty;
-    out.f = lerp(ft * 0.45, -ft * 0.55, u);
-    out.h = 0;
-    if (u < 0.18) out.p = 0.3 * pk * (1 - u / 0.18);
-    else if (u > 0.6) out.p = -0.8 * pk * ((u - 0.6) / 0.4) ** 2;
-    else out.p = 0;
-  } else {
-    const u = (ph - duty) / (1 - duty);
-    const e = u * u * (3 - 2 * u);
-    out.f = lerp(-ft * 0.55, ft * 0.45, e);
-    out.h = lift * Math.sin(PI * Math.pow(u, 0.68)); // peaks early: the heel kicks up behind, then the knee drives forward
-    out.p = lerp(-0.8, 0.3, e) * pk - 0.3 * Math.sin(PI * u) * (1 - e);
-  }
+/** Heel-to-toe roll of a planted foot through its stance (u = 0 heel strike .. 1 toe-off). */
+function stancePitch(u) {
+  if (u < 0.18) return 0.3 * (1 - u / 0.18);
+  if (u > 0.6) return -0.8 * ((u - 0.6) / 0.4) ** 2;
+  return 0;
+}
+
+/** Height (h) and pitch (p) of a foot in the air (u = 0 toe-off .. 1 heel strike). */
+function swingPose(u, lift, pk, out) {
+  const e = u * u * (3 - 2 * u);
+  out.h = lift * Math.sin(PI * Math.pow(u, 0.68)); // peaks early: the heel kicks up behind, then the knee drives forward
+  out.p = lerp(-0.8, 0.3, e) * pk - 0.3 * Math.sin(PI * u) * (1 - e);
   return out;
 }
-const _ft = { f: 0, h: 0, p: 0 };
+const _ft = { h: 0, p: 0 };
+
+/** One foot's state. x / z / yaw are held in the body's frame but describe a spot on the ground. */
+const newFoot = (side) => ({
+  side,
+  x: side * HIP_X,
+  z: 0.01,
+  yaw: -side * 0.13, // toes out a little
+  h: 0,
+  p: 0,
+  swing: false, // in the air
+  manual: false, // a corrective step rather than a gait step
+  u: 0, // progress through the swing
+  u0: 0, // progress the swing started at
+  T: 0.2, // seconds the swing takes when the gait is not driving it
+  x0: 0,
+  z0: 0,
+  yaw0: 0,
+  p0: 0,
+  tx: side * HIP_X, // where the foot is heading (smoothed)
+  tz: 0.01,
+  cool: 0,
+  armed: true, // may lift off when the gait asks for it
+});
 
 const geoCache = {};
 
@@ -702,6 +721,9 @@ export class SoldierModel {
     };
     [this.legL, this.shinL, this.footL] = leg(-1, P.thighL);
     [this.legR, this.shinR, this.footR] = leg(1, P.thighR);
+    this.feet = [newFoot(-1), newFoot(1)];
+    this.steps = 0;
+    this.cadence = 0;
     this.gun = new THREE.Mesh(new THREE.BufferGeometry(), M.gun);
     this.gun.receiveShadow = true;
     this.gun.rotation.order = 'YXZ';
@@ -733,6 +755,9 @@ export class SoldierModel {
     this.accS = 0;
     this.turnS = 0;
     this.lastYaw = null;
+    this.lastX = null;
+    this.lastZ = null;
+    for (const F of this.feet) Object.assign(F, newFoot(F.side));
     this.breath = Math.random() * TAU;
     this.idleT = Math.random() * 20;
     this.idleYaw = 0;
@@ -757,6 +782,20 @@ export class SoldierModel {
   muzzleWorld(out) {
     this.gun.updateWorldMatrix(true, false);
     return out.set(this.wMuzzle[0], this.wMuzzle[1], this.wMuzzle[2]).applyMatrix4(this.gun.matrixWorld);
+  }
+
+  /** Lift a foot off the ground: it travels from where it is to where the gait wants it. */
+  _step(F, u0, manual, T = 0) {
+    F.swing = true;
+    F.manual = manual;
+    F.u = u0;
+    F.u0 = u0;
+    F.T = manual ? T : Math.max(0.1, ((1 - u0) * (1 - this.duty)) / Math.max(0.3, this.cadence));
+    F.x0 = F.x;
+    F.z0 = F.z;
+    F.yaw0 = F.yaw;
+    F.p0 = F.p;
+    this.steps++;
   }
 
   /** Recoil kick when the weapon fires. */
@@ -802,8 +841,15 @@ export class SoldierModel {
     const dx = this.dirX / dl;
     const dz = this.dirZ / dl;
     const fwd = -dz;
+    const dYaw = this.lastYaw === null ? 0 : angDiff(s.yaw, this.lastYaw); // how far the body turned this frame
+    // ... and how far it moved, seen from the body (a jump of more than 2 m is a teleport, not a step)
+    const jump = this.lastX === null || Math.abs(s.x - this.lastX) + Math.abs(s.z - this.lastZ) > 2;
+    const lx = jump ? 0 : (s.x - this.lastX) * cy - (s.z - this.lastZ) * sy;
+    const lz = jump ? 0 : (s.x - this.lastX) * sy + (s.z - this.lastZ) * cy;
+    this.lastX = s.x;
+    this.lastZ = s.z;
     if (this.lastYaw === null) this.lastYaw = s.yaw;
-    this.turnS = damp(this.turnS, clamp(dt > 0 ? angDiff(s.yaw, this.lastYaw) / dt : 0, -6, 6), 6, dt);
+    this.turnS = damp(this.turnS, clamp(dt > 0 ? dYaw / dt : 0, -6, 6), 6, dt);
     this.lastYaw = s.yaw;
 
     // ---- gait ----
@@ -819,26 +865,101 @@ export class SoldierModel {
     const ft = clamp((sp * duty) / Math.max(cadence, 0.01) - roll, 0, 0.92) * amp * dirK;
     const lift = lerp(0.045, 0.3, runK) * amp;
     const pk = lerp(0.6, 1, runK);
-    footCycle(ph, ft, duty, lift, pk, _ft);
-    const fL = _ft.f;
-    const hL = _ft.h;
-    const pL = _ft.p;
-    footCycle((ph + 0.5) % 1, ft, duty, lift, pk, _ft);
-    const fR = _ft.f;
-    const hR = _ft.h;
-    const pR = _ft.p;
+    this.cadence = cadence;
+    this.duty = duty;
     const narrow = lerp(1, 0.62, runK * amp);
     const stag = 0.1 * a * (1 - amp); // left foot forward in the firing stance
     const yawDir = dz > 0 ? Math.atan2(dx, dz) : Math.atan2(-dx, -dz);
     const footYaw = yawDir * 0.45 * amp;
-    const ankle = (side, f, h, p, out) => {
-      const x = side * HIP_X * narrow + dx * f;
-      const z = dz * f + side * stag + 0.01;
-      if (p < 0) out.set(x, h + ANKLE_H * Math.cos(p) - BALL * Math.sin(p), z - BALL + ANKLE_H * Math.sin(p) + BALL * Math.cos(p));
-      else out.set(x, h + ANKLE_H * Math.cos(p) + HEEL * Math.sin(p), z + HEEL + ANKLE_H * Math.sin(p) - HEEL * Math.cos(p));
-    };
-    ankle(-1, fL, hL, pL, _ankL);
-    ankle(1, fR, hR, pR, _ankR);
+    // ---- feet ----
+    // A planted foot keeps its place on the ground (the body turns and moves over it) and only
+    // travels while it is in the air. Walking and running are driven by the gait phase; standing
+    // still and turning on the spot by corrective steps.
+    const gaitOn = cadence > 0;
+    const ease = 1 - Math.exp(-10 * dt);
+    const cd = Math.cos(dYaw);
+    const sd = Math.sin(dYaw);
+    const feet = this.feet;
+    for (let i = 0; i < 2; i++) {
+      const F = feet[i];
+      const side = F.side;
+      const pF = (ph + (i ? 0.5 : 0)) % 1; // this foot's gait phase
+      const stance = pF < duty;
+      const yawT = footYaw - side * 0.13 * (1 - 0.6 * amp) - (side > 0 ? 0.3 * a * (1 - amp) : 0); // where the toes should point
+      const g = gaitOn ? (stance ? lerp(0.45, -0.55, pF / duty) : 0.45) * ft : 0;
+      const gx = side * HIP_X * narrow + dx * g;
+      const gz = dz * g + side * stag + 0.01;
+      // a foot in the air heads for a smoothed copy of that spot, so a change of direction or speed
+      // never teleports it
+      const tk = Math.min(1, (2.5 * dt) / Math.max(1e-6, Math.hypot(gx - F.tx, gz - F.tz)));
+      F.tx += (gx - F.tx) * tk;
+      F.tz += (gz - F.tz) * tk;
+      if (!F.swing) {
+        // planted: hold the spot on the ground while the body turns and moves, then ease toward the gait
+        const x = F.x * cd - F.z * sd - lx;
+        const z = F.x * sd + F.z * cd - lz;
+        const yaw = F.yaw - dYaw;
+        const ex = gx - x;
+        const ez = gz - z;
+        const el = Math.hypot(ex, ez);
+        const k = gaitOn && stance ? Math.min(ease, (1.2 * dt) / Math.max(el, 1e-6)) : 0; // a planted foot never slides faster than 1.2 m/s
+        F.x = x + ex * k;
+        F.z = z + ez * k;
+        F.yaw = clamp(yaw + (yawT - yaw) * k, -1.1, 1.1);
+        F.h = 0;
+        F.p = gaitOn && stance ? stancePitch(pF / duty) * pk : 0;
+        F.cool -= dt;
+        if (gaitOn) {
+          // a foot only lifts when the gait says so, and only once per cycle
+          if (stance) F.armed = true;
+          else if (F.armed) {
+            F.armed = false;
+            this._step(F, (pF - duty) / (1 - duty), false);
+          }
+        } else if (F.cool <= 0 && !feet[1 - i].swing) {
+          const ey = Math.abs(yawT - F.yaw);
+          if (el > 0.09 || ey > 0.5) this._step(F, 0, true, lerp(0.27, 0.17, clamp(ey, 0, 1)));
+        }
+      }
+      if (F.swing) {
+        // the swing runs on its own clock, timed to end when the gait phase comes round again
+        F.u += dt * (F.manual || !gaitOn ? 1 / F.T : cadence / ((1 - F.u0) * (1 - duty)));
+        if (F.u >= 1) {
+          // touch down
+          F.swing = false;
+          F.u = 0;
+          F.x = F.tx;
+          F.z = F.tz;
+          F.yaw = yawT;
+          F.h = 0;
+          F.p = gaitOn && stance ? 0.3 * pk : 0;
+          F.cool = 0.06;
+          F.armed = !gaitOn || stance;
+        } else {
+          const w = (F.u - F.u0) / (1 - F.u0);
+          const e = w * w * (3 - 2 * w);
+          const x = F.x0 + (F.tx - F.x0) * e;
+          const z = F.z0 + (F.tz - F.z0) * e;
+          F.yaw = F.yaw0 + (yawT - F.yaw0) * e;
+          if (F.manual) {
+            F.h = 0.055 * Math.sin(PI * w);
+            F.p = -0.3 * Math.sin(PI * w);
+          } else {
+            swingPose(F.u, lift, pk, _ft);
+            const wb = F.u0 < 0.05 ? 1 : clamp((F.u - F.u0) / 0.25, 0, 1); // a late start blends in
+            F.h = _ft.h * wb;
+            F.p = F.p0 + (_ft.p - F.p0) * wb;
+          }
+          F.x = x;
+          F.z = z;
+        }
+      }
+      // ankle joint for this foot's pose
+      const p = F.p;
+      const ank = i ? _ankR : _ankL;
+      if (p < 0) ank.set(F.x, F.h + ANKLE_H * Math.cos(p) - BALL * Math.sin(p), F.z - BALL + ANKLE_H * Math.sin(p) + BALL * Math.cos(p));
+      else ank.set(F.x, F.h + ANKLE_H * Math.cos(p) + HEEL * Math.sin(p), F.z + HEEL + ANKLE_H * Math.sin(p) - HEEL * Math.cos(p));
+    }
 
     // ---- pelvis ----
     const hips = this.hips;
@@ -892,7 +1013,7 @@ export class SoldierModel {
     this.head.rotation.set(_eul.x * 0.55, _eul.y * 0.55, _eul.z * 0.55, 'YXZ');
 
     // ---- legs ----
-    const leg = (side, ank, p, legG, shinG, footG) => {
+    const leg = (side, ank, p, yaw, legG, shinG, footG) => {
       _hip.set(side * HIP_X, -HIP_DROP, 0).applyQuaternion(hips.quaternion).add(hips.position);
       _pole.set(side * (0.16 + 0.12 * amp) + dx * 0.35 * amp, 0, -1).normalize();
       let ax = ank.x - _hip.x;
@@ -924,11 +1045,11 @@ export class SoldierModel {
       boneQuat(_qF, _v.set(ax - kx, ay - ky, az - kz).normalize(), _hinge);
       legG.quaternion.copy(hips.quaternion).invert().multiply(_qU);
       shinG.quaternion.copy(_qU).invert().multiply(_qF);
-      _eul.set(p, footYaw - side * 0.13 * (1 - 0.6 * amp) - (side > 0 ? 0.3 * a * (1 - amp) : 0), 0, 'YXZ');
+      _eul.set(p, yaw, 0, 'YXZ');
       footG.quaternion.copy(_qF).invert().multiply(_q.setFromEuler(_eul));
     };
-    leg(-1, _ankL, pL, this.legL, this.shinL, this.footL);
-    leg(1, _ankR, pR, this.legR, this.shinR, this.footR);
+    leg(-1, _ankL, feet[0].p, feet[0].yaw, this.legL, this.shinL, this.footL);
+    leg(1, _ankR, feet[1].p, feet[1].yaw, this.legR, this.shinR, this.footR);
 
     // ---- rifle ----
     const sprint = (1 - a) * sstep(3.9, 5.0, sp) * (1 - 0.5 * (s.aim ? 1 : 0));
