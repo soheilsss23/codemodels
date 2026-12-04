@@ -82,6 +82,13 @@ const LOOKS = {
     eyewear: 'goggles',
   },
 };
+// Per-soldier looks on top of the team's: a covered or bare face, an assault pack, a slight
+// shade difference — enough that a squad does not read as clones. Team colours never change.
+const VARIANTS = [
+  {},
+  { face: 'mask', pack: true, tint: 0.93 },
+  { face: 'bare', tint: 1.07 },
+];
 const SOLE = [0.012, 0.012, 0.012];
 const PAD = [0.026, 0.027, 0.029];
 const DARK = [0.012, 0.012, 0.014];
@@ -227,8 +234,18 @@ function flat(g, fn) {
 }
 
 // ---- character mesh ---------------------------------------------------------------------------------
-function buildParts(team) {
-  const L = LOOKS[team];
+function buildParts(team, vi = 0) {
+  const V = VARIANTS[vi] || {};
+  const L = { ...LOOKS[team] };
+  if (V.face) L.face = V.face;
+  if (V.tint) {
+    L.cloth = mulc(L.cloth, V.tint);
+    L.trousers = mulc(L.trousers, V.tint);
+    L.vest = mulc(L.vest, V.tint);
+    L.pouch = mulc(L.pouch, V.tint);
+    L.helmet = mulc(L.helmet, V.tint);
+  }
+  const pack = !!V.pack;
   const C = (c) => mulc(c, K);
   const shirt = C(L.cloth);
   const trousers = C(L.trousers);
@@ -308,6 +325,14 @@ function buildParts(team) {
     chest.box(0, 0.14, 0.13, 0.2, 0.012, 0.004, { color: web });
     chest.rbox(0, 0.05, 0.138, 0.17, 0.11, 0.026, { color: pouch, bevel: 0.008 });
     chest.box(0, 0.07, 0.153, 0.15, 0.012, 0.004, { color: web });
+    if (pack) {
+      // assault pack riding the back plate, clear of the team patch above it
+      chest.rbox(0, 0.06, 0.165, 0.21, 0.24, 0.1, { color: pouch, bevel: 0.016 });
+      chest.rbox(0, 0.145, 0.16, 0.15, 0.06, 0.075, { color: pouch, bevel: 0.014 });
+      chest.box(0, 0.1, 0.217, 0.17, 0.035, 0.008, { color: web });
+      chest.box(0, 0, 0.217, 0.17, 0.035, 0.008, { color: web });
+      chest.box(0, 0.06, 0.218, 0.03, 0.22, 0.006, { color: web });
+    }
     chest.rbox(0, 0.243, 0.12, 0.085, 0.02, 0.016, { color: web, bevel: 0.005 });
     tube(chest, [[0.235, 0, 0.006, 0.078, 0.068], [0.29, 0, 0.002, 0.06, 0.058]], { color: shirt, seg: 10 });
   });
@@ -715,11 +740,13 @@ const newFoot = (side) => ({
 const geoCache = {};
 
 export class SoldierModel {
-  constructor(game, team) {
+  constructor(game, team, variant = 0) {
     this.game = game;
     this.team = team;
+    this.variant = variant;
     const M = materials(game);
-    const P = geoCache[team] || (geoCache[team] = buildParts(team));
+    const key = team + variant;
+    const P = geoCache[key] || (geoCache[key] = buildParts(team, variant));
     const body = M.body;
     const accent = M.accent[team];
     const mk = (geo, mat, parent) => {
@@ -1340,12 +1367,13 @@ export class ModelPool {
     this.game = game;
     this.free = { blue: [], red: [] };
     this.corpses = [];
+    this.built = { blue: 0, red: 0 }; // created per team, so the looks cycle evenly
   }
 
   acquire(team) {
     let m = this.free[team].pop();
     if (!m) {
-      m = new SoldierModel(this.game, team);
+      m = new SoldierModel(this.game, team, this.built[team]++ % VARIANTS.length);
       this.game.scene.add(m.root);
     }
     m.root.visible = true;
