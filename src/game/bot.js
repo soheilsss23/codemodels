@@ -74,6 +74,7 @@ export class Bot {
     this.ammo = 0;
     this.reloadT = 0;
     this._sw = [false, false]; // foot swing states, to hear the plant
+    this.gruntT = -100;
   }
 
   /** Eye height above the feet (lower while kneeling). */
@@ -136,6 +137,17 @@ export class Bot {
       this.die(attacker, part, fx, fz);
       return true;
     }
+    // survived the hit: a grunt from where he stands (rate limited, so a burst is one voice)
+    if (g.time > this.gruntT) {
+      this.gruntT = g.time + 0.7 + Math.random() * 0.6;
+      const cam = g.camera.position;
+      g.audio.play('grunt', {
+        pos: [this.pos.x, this.pos.y + 1.35, this.pos.z],
+        volume: 0.6,
+        ref: 5,
+        occluded: g.world.blocked(this.pos.x, this.pos.y + 1.2, this.pos.z, cam.x, cam.y, cam.z),
+      });
+    }
     if (attacker && attacker.alive && attacker.team !== this.team && !this.visible) {
       this.attacker = attacker;
       this.target = attacker;
@@ -151,6 +163,16 @@ export class Bot {
     const g = this.game;
     this.alive = false;
     this.deaths++;
+    // the cry lands where he fell
+    {
+      const cam = g.camera.position;
+      g.audio.play('cry', {
+        pos: [this.pos.x, this.pos.y + 1.35, this.pos.z],
+        volume: 0.7,
+        ref: 6,
+        occluded: g.world.blocked(this.pos.x, this.pos.y + 1.2, this.pos.z, cam.x, cam.y, cam.z),
+      });
+    }
     this.streak = 0;
     this.respawnT = MATCH.respawn * (0.85 + Math.random() * 0.4);
     this._release();

@@ -327,8 +327,29 @@ const RECIPES = {
     [330, 262, 220, 165].forEach((f, i) => tone(o, { f0: f, f1: f * 0.98, amp: 0.7, decay: 0.6, saw: true, attack: 0.02, at: i * 0.22, len: 1.8 }));
     return finish(o, 1.2, 0.6, 0.2);
   },
+  // soldier voices: a short grunt when he is hit, a longer cry when he goes down
+  grunt: (s) => {
+    const r = rng(s);
+    const j = r();
+    const o = buf(0.38);
+    const f0 = 118 + j * 60;
+    tone(o, { f0, f1: f0 * 0.6, amp: 1, decay: 0.13, saw: true, attack: 0.015, len: 0.34 });
+    tone(o, { f0: f0 * 2.02, f1: f0 * 1.2, amp: 0.2, decay: 0.08, attack: 0.02, len: 0.24 });
+    nz(o, r, { amp: 0.3, bp: [900 + j * 200, 620, 1.2], q: 1.3, decay: 0.1, attack: 0.012, len: 0.3 });
+    return finish(o, 1.4, 0.78);
+  },
+  cry: (s) => {
+    const r = rng(s);
+    const j = r();
+    const o = buf(1.15);
+    const f0 = 140 + j * 50;
+    tone(o, { f0, f1: f0 * 0.36, amp: 1, decay: 0.4, saw: true, attack: 0.02, len: 1.05 });
+    tone(o, { f0: f0 * 2.01, f1: f0 * 0.75, amp: 0.17, decay: 0.24, attack: 0.03, len: 0.7 });
+    nz(o, r, { amp: 0.34, bp: [1000, 650, 1.1], q: 1.1, decay: 0.3, attack: 0.02, len: 0.9 });
+    return finish(o, 1.3, 0.8, 0.12);
+  },
 };
-const VARIANTS = { ar: 3, smg: 3, shotgun: 2, sniper: 2, pistol: 3, step: 5, step_sand: 5, imp_concrete: 3, imp_metal: 3, imp_wood: 3, imp_flesh: 3, imp_sand: 2, whiz: 3, ricochet: 2, nade_bounce: 2 };
+const VARIANTS = { ar: 3, smg: 3, shotgun: 2, sniper: 2, pistol: 3, step: 5, step_sand: 5, imp_concrete: 3, imp_metal: 3, imp_wood: 3, imp_flesh: 3, imp_sand: 2, whiz: 3, ricochet: 2, nade_bounce: 2, grunt: 3, cry: 2 };
 
 function windLoop() {
   const len = 8;
