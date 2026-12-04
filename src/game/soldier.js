@@ -447,25 +447,34 @@ function buildParts(team) {
   // The fingers curl around a cylinder of radius r whose axis is X (the thing being gripped).
   const hand = (side, r, sweep) => {
     const g = new GeoBuilder();
+    const panel = mulc(glove, 0.62);
     flat(g, () => {
-      g.rbox(0, 0.04, 0, 0.082, 0.09, 0.028, { color: glove, bevel: 0.01 });
-      g.rbox(0, 0.084, 0.011, 0.08, 0.022, 0.012, { color: dark, bevel: 0.004 });
-      tube(g, [[-0.02, 0, 0, 0.034, 0.03], [0.008, 0, 0, 0.036, 0.031]], { color: glove, seg: 8 });
+      // palm: a slab that widens from the wrist to the knuckles
+      tube(g, [[0.0, 0, 0.001, 0.032, 0.014, 0.6], [0.03, 0, 0.002, 0.039, 0.0155, 0.6], [0.068, 0, 0.002, 0.0425, 0.015, 0.6], [0.09, 0, 0.001, 0.041, 0.0125, 0.6]], { color: glove, seg: 12, capTop: true, capBottom: true });
+      // glove details: padded back panel, hard knuckles, wrist strap, cuff
+      g.rbox(0, 0.046, 0.0158, 0.056, 0.046, 0.006, { color: panel, bevel: 0.0028 });
+      for (let i = 0; i < 4; i++) g.rbox((i - 1.5) * 0.0195, 0.084, 0.0125, 0.0165, 0.02, 0.011, { color: dark, bevel: 0.0045 });
+      g.rbox(0, 0.008, 0.001, 0.072, 0.015, 0.034, { color: dark, bevel: 0.004 });
+      tube(g, [[-0.03, 0, 0, 0.033, 0.029], [0.004, 0, 0, 0.035, 0.031]], { color: glove, seg: 10, capBottom: true });
+      // fingers: four rounded phalanges wrapped round whatever the hand holds (the trigger finger lies straighter)
       const cy = 0.078;
       const cz = -0.014 - r;
       const R = r + 0.009;
       const phi0 = Math.atan2(-(0.008 + r), 0.085 - cy);
       const n = 4;
-      const d = sweep / n;
       for (let i = 0; i < 4; i++) {
         const x = (i - 1.5) * 0.0195;
+        const d = (side > 0 && i === 0 ? sweep * 0.82 : sweep) / n;
         for (let s = 0; s < n; s++) {
           const phi = phi0 + (s + 0.5) * d;
-          const len = 2 * R * Math.sin(d / 2) + 0.006;
-          g.rbox(x, cy + R * Math.cos(phi), cz - R * Math.sin(phi), 0.019, len, 0.019, { color: glove, bevel: 0.004, rx: Math.atan2(-Math.cos(phi), -Math.sin(phi)) });
+          const len = 2 * R * Math.sin(d / 2) + 0.007;
+          const w = 0.0185 - s * 0.0006;
+          g.rbox(x, cy + R * Math.cos(phi), cz - R * Math.sin(phi), w, len, w, { color: glove, bevel: 0.0088, rx: Math.atan2(-Math.cos(phi), -Math.sin(phi)) });
         }
       }
-      g.rbox(-side * 0.044, 0.05, -0.02, 0.02, 0.055, 0.022, { color: glove, bevel: 0.006, rz: side * 0.5, rx: -0.6 });
+      // thumb: two segments reaching round the other side
+      g.rbox(-side * 0.043, 0.046, -0.018, 0.021, 0.05, 0.022, { color: glove, bevel: 0.0095, rz: side * 0.5, rx: -0.6 });
+      g.rbox(-side * 0.06, 0.078, -0.04, 0.019, 0.034, 0.019, { color: glove, bevel: 0.0088, rz: side * 0.35, rx: -0.95 });
     });
     return g;
   };
@@ -959,7 +968,7 @@ export class SoldierModel {
           }
         } else if (F.cool <= 0 && !feet[1 - i].swing) {
           const ey = Math.abs(yawT - F.yaw);
-          if (el > 0.09 || ey > 0.5) this._step(F, 0, true, lerp(0.27, 0.17, clamp(ey, 0, 1)));
+          if (el > 0.06 || ey > 0.5) this._step(F, 0, true, lerp(0.27, 0.17, clamp(ey, 0, 1)));
         }
       }
       if (F.swing) {
