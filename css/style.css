@@ -161,3 +161,48 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #menu .col.side { display: none; }
 }
 #hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(110, 0, 0, 0) 38%, rgba(110, 0, 0, 0.82) 100%); }
+
+/* ---------------------------------------------------- touch controls (CoD-M style) */
+#tcontrols { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 5; --tscale: 1; --talpha: 0.65; }
+#tlook { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+#tjoy { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; }
+#tjoy.on { display: block; }
+#tjoy .base { position: absolute; left: -68px; top: -68px; width: 136px; height: 136px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.32); background: rgba(0, 0, 0, 0.24); box-sizing: border-box; }
+#tjoy .knob { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 255, 255, 0.34); border: 2px solid rgba(255, 255, 255, 0.65); box-sizing: border-box; }
+.tbtn { position: absolute; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.5); background: rgba(18, 20, 22, var(--talpha)); color: #fff; font-weight: 700; letter-spacing: 0.06em; text-shadow: 0 1px 2px #000; box-sizing: border-box; transform: scale(var(--tscale)); }
+.tbtn.on { background: rgba(232, 178, 58, 0.5); border-color: var(--amber); }
+.t-fire { right: 22px; bottom: 118px; width: 92px; height: 92px; font-size: 15px; }
+.t-ads { right: 128px; bottom: 130px; width: 64px; height: 64px; font-size: 13px; }
+.t-jump { right: 34px; bottom: 226px; width: 58px; height: 58px; font-size: 11px; }
+.t-crouch { right: 136px; bottom: 50px; width: 58px; height: 58px; font-size: 10px; }
+.t-reload { right: 232px; bottom: 58px; width: 58px; height: 58px; font-size: 10px; }
+.t-switch { right: 238px; bottom: 146px; width: 52px; height: 52px; font-size: 10px; }
+.t-sprint { left: 24px; bottom: 150px; width: 62px; height: 62px; font-size: 10px; }
+.t-pause { right: 10px; top: 10px; width: 40px; height: 40px; font-size: 14px; }
+/* left-handed: mirror every anchor */
+#tcontrols.t-left .t-fire { left: 22px; right: auto; }
+#tcontrols.t-left .t-ads { left: 128px; right: auto; }
+#tcontrols.t-left .t-jump { left: 34px; right: auto; }
+#tcontrols.t-left .t-crouch { left: 136px; right: auto; }
+#tcontrols.t-left .t-reload { left: 232px; right: auto; }
+#tcontrols.t-left .t-switch { left: 238px; right: auto; }
+#tcontrols.t-left .t-sprint { left: auto; right: 24px; }
+#tcontrols.t-left .t-pause { left: 10px; right: auto; }
+/* rotate prompt (portrait phones) */
+.t-rotate { display: none; position: absolute; inset: 0; z-index: 30; background: rgba(8, 9, 10, 0.97); flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; pointer-events: auto; }
+.t-rotate b { font-size: 24px; letter-spacing: 0.2em; color: var(--amber); }
+.t-rotate span { font-size: 13px; opacity: 0.7; letter-spacing: 0.12em; text-transform: uppercase; }
+@media (orientation: portrait) { body.touch-mode .t-rotate { display: flex; } }
+/* HUD re-flow so the thumb zone stays clear */
+body.touch-mode { overscroll-behavior: none; }
+body.touch-mode #game { touch-action: none; }
+body.touch-mode #minimap { width: 132px; height: 132px; }
+body.touch-mode #hud .health { left: 18px; top: 144px; bottom: auto; }
+body.touch-mode #hud .health .bar { width: 170px; }
+body.touch-mode #hud .ammo { right: 58px; top: 12px; bottom: auto; }
+body.touch-mode #hud .ammo b { font-size: 40px; }
+body.touch-mode #hud .ammo span { font-size: 16px; }
+body.touch-mode #feed { top: 96px; }
+#menu .form .tsection { font-size: 12px; font-weight: 700; opacity: 0.65; letter-spacing: 0.14em; margin: 14px 0 2px; border-top: 1px solid var(--line); padding-top: 12px; }
+/* settings form must stay reachable on short landscape phones */
+#menu .form { max-height: 92vh; overflow-y: auto; overscroll-behavior: contain; padding: 6px 4px 6px 0; }

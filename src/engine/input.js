@@ -12,6 +12,7 @@ export class Input {
     this.wheel = 0;
     this.locked = false;
     this.free = false;
+    this.touch = false; // set by TouchControls: pointer lock is meaningless on touch devices
     this.onLockChange = null;
     this._hadLock = false;
     this._retry = 0;
@@ -151,11 +152,22 @@ export class Input {
   }
 
   lock() {
+    if (this.touch) {
+      // no pointer lock on touch devices — the free-cursor path keeps `active` true so the
+      // touch layer can drive input, while touch look writes mouseDX directly
+      this._retry = 0;
+      this._setFree(true);
+      return;
+    }
     this._retry = 0;
     this._request();
   }
 
   unlock() {
+    if (this.touch) {
+      this._setFree(false);
+      return;
+    }
     if (document.pointerLockElement) document.exitPointerLock();
     else this._setFree(false);
   }

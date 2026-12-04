@@ -10,6 +10,7 @@ import { ModelPool, BlobShadows } from './soldier.js';
 import { Match } from './match.js';
 import { Hud } from '../ui/hud.js';
 import { Menu, saveSettings } from '../ui/menu.js';
+import { TouchControls } from '../ui/touch.js';
 import { PostFX } from '../engine/postfx.js';
 import { Governor } from '../engine/governor.js';
 import { setLite } from '../engine/materials.js';
@@ -70,7 +71,11 @@ export class Game {
           this.startMatch(loadout, difficulty);
           this.input.lock();
         },
-        resume: () => this.input.lock(),
+        resume: () => {
+          this.input.lock();
+          // touch (or an already-free cursor): nothing more will fire, resume directly
+          if (this.input.free && this.state === 'paused') this.resume();
+        },
         quit: () => this.quit(),
         hover: () => this.audio.play('ui_hover', { volume: 0.5 }),
         click: () => this.audio.play('ui_click', { volume: 0.6 }),
@@ -82,6 +87,7 @@ export class Game {
       if (locked && this.state === 'paused') this.resume();
       else if (!locked && this.state === 'playing') this.pause();
     };
+    this.touch = new TouchControls(this);
   }
 
   /** The material set in use (full PBR or the lite twins). */
@@ -168,11 +174,14 @@ export class Game {
     this.state = 'playing';
     this.hud.show(true);
     this.menu.hide();
+    this.touch?.setVisible(true);
   }
 
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
+    this.touch?.clear();
+    this.touch?.setVisible(false);
     this.menu.pause();
   }
 
@@ -180,12 +189,15 @@ export class Game {
     if (this.state !== 'paused') return;
     this.state = 'playing';
     this.menu.hide();
+    this.touch?.setVisible(true);
   }
 
   quit() {
     this.match.clear();
     this.state = 'menu';
     this.hud.show(false);
+    this.touch?.clear();
+    this.touch?.setVisible(false);
     this.input.unlock();
     this.menu.main();
   }
@@ -193,6 +205,8 @@ export class Game {
   onMatchEnd(winner) {
     this.state = 'ended';
     this.hud.show(false);
+    this.touch?.clear();
+    this.touch?.setVisible(false);
     this.input.unlock();
     this.audio.play(winner === 'blue' ? 'victory' : 'defeat', { volume: 0.7 });
     this.menu.end(winner, this);
@@ -223,6 +237,7 @@ export class Game {
       this.applyLevel(want, 1);
     }
     this.menu.setQualityInfo(this.qualityLabel());
+    this.touch?.apply(this.settings);
   }
 
   // ------------------------------------------------------------------ frame

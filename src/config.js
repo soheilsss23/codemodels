@@ -67,7 +67,21 @@ export const NAMES = {
   red: ['Varga', 'Kessler', 'Dragan', 'Moreau', 'Sokolov', 'Rook', 'Castell', 'Brandt'],
 };
 
-export const DEFAULT_SETTINGS = { sens: 1.0, fov: 80, volume: 0.8, quality: 'auto', invertY: false, showFps: true };
+export const DEFAULT_SETTINGS = {
+  sens: 1.0,
+  fov: 80,
+  volume: 0.8,
+  quality: 'auto',
+  invertY: false,
+  showFps: true,
+  // touch controls (CoD-M style) — only used on coarse-pointer devices
+  tSens: 2.5, // look drag sensitivity
+  tAdsSens: 1.8, // look sensitivity while aiming down sights
+  tBtnScale: 1.0, // 0.7 … 1.4
+  tAlpha: 0.65, // button opacity
+  tHand: 'right', // 'right' | 'left' (mirrors the whole layout)
+  tJoy: 'float', // 'float' (stick where you touch) | 'fixed'
+};
 export const QUALITY = {
   // "lite": Lambert materials, no post-processing, no point lights (software renderers / very weak GPUs)
   minimal: { pixelRatio: 0.6, shadow: 1024, samples: 0, bloom: false, tex: 0.5, ao: 0, aoScale: 0.5, aoSamples: 8, lite: true, lamps: 0, flashes: 0 },
