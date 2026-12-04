@@ -799,6 +799,7 @@ export class SoldierModel {
     this.phase = Math.random();
     this.speedS = 0;
     this.aimS = 0;
+    this.crouchS = 0;
     this.pitchS = 0;
     this.dirX = 0;
     this.dirZ = -1;
@@ -875,6 +876,8 @@ export class SoldierModel {
     const aimIn = s.aim ? 1 : 0;
     this.aimS = damp(this.aimS, aimIn, aimIn ? 12 : 7, dt);
     const a = this.aimS;
+    this.crouchS = damp(this.crouchS, s.crouch ? 1 : 0, 8, dt);
+    const kn = this.crouchS * (1 - amp); // kneeling: left foot forward and flat, right knee down
     this.pitchS = damp(this.pitchS, clamp(s.pitch || 0, -1.2, 1.2), 12, dt);
     const pitch = this.pitchS;
     // travel direction in the body frame (x right, z back)
@@ -919,6 +922,7 @@ export class SoldierModel {
     this.duty = duty;
     const narrow = lerp(1.4, lerp(1, 0.62, runK), amp); // feet shoulder-width apart when standing, closer when moving
     const stag = 0.14 * a * (1 - amp); // left foot forward in the firing stance
+    const kneelZ = side => (side < 0 ? -0.46 : 0.526) * kn; // where the feet go when kneeling
     const yawDir = dz > 0 ? Math.atan2(dx, dz) : Math.atan2(-dx, -dz);
     const footYaw = yawDir * 0.45 * amp;
     // ---- feet ----
@@ -935,10 +939,11 @@ export class SoldierModel {
       const side = F.side;
       const pF = (ph + (i ? 0.5 : 0)) % 1; // this foot's gait phase
       const stance = pF < duty;
-      const yawT = footYaw - side * 0.13 * (1 - 0.6 * amp) - (side > 0 ? 0.3 * a * (1 - amp) : 0); // where the toes should point
+      const yawT = footYaw - side * 0.13 * (1 - 0.6 * amp) - (side > 0 ? (0.3 * a + 0.3 * kn) * (1 - amp) : 0); // where the toes should point
+      const restP = side > 0 ? -1.2 * kn : 0; // the rear foot stands on its toes
       const g = gaitOn ? (stance ? lerp(0.45, -0.55, pF / duty) : 0.45) * ft : 0;
       const gx = side * HIP_X * narrow + dx * g;
-      const gz = dz * g + side * stag + 0.01;
+      const gz = dz * g + side * stag * (1 - kn) + 0.01 + kneelZ(side);
       // a foot in the air heads for a smoothed copy of that spot, so a change of direction or speed
       // never teleports it
       const tk = Math.min(1, (2.5 * dt) / Math.max(1e-6, Math.hypot(gx - F.tx, gz - F.tz)));
@@ -957,7 +962,7 @@ export class SoldierModel {
         F.z = z + ez * k;
         F.yaw = clamp(yaw + (yawT - yaw) * k, -1.1, 1.1);
         F.h = 0;
-        F.p = gaitOn && stance ? stancePitch(pF / duty) * pk : 0;
+        F.p = gaitOn && stance ? stancePitch(pF / duty) * pk : restP;
         F.cool -= dt;
         if (gaitOn) {
           // a foot only lifts when the gait says so, and only once per cycle
@@ -982,7 +987,7 @@ export class SoldierModel {
           F.z = F.tz;
           F.yaw = yawT;
           F.h = 0;
-          F.p = gaitOn && stance ? 0.3 * pk : 0;
+          F.p = gaitOn && stance ? 0.3 * pk : restP;
           F.cool = 0.06;
           F.armed = !gaitOn || stance;
         } else {
@@ -993,7 +998,7 @@ export class SoldierModel {
           F.yaw = F.yaw0 + (yawT - F.yaw0) * e;
           if (F.manual) {
             F.h = 0.055 * Math.sin(PI * w);
-            F.p = -0.3 * Math.sin(PI * w);
+            F.p = lerp(F.p0, restP, w) - 0.3 * Math.sin(PI * w);
           } else {
             swingPose(F.u, lift, pk, _ft);
             const wb = F.u0 < 0.05 ? 1 : clamp((F.u - F.u0) / 0.25, 0, 1); // a late start blends in
@@ -1015,14 +1020,14 @@ export class SoldierModel {
     const hips = this.hips;
     const sn = Math.sin(ph * TAU);
     const cs = Math.cos(ph * TAU);
-    const lean = 0.035 + lerp(0.03, 0.2, runK) * amp * fwd + 0.07 * a + clamp(this.accS, -10, 10) * 0.008;
+    const lean = 0.035 + lerp(0.03, 0.2, runK) * amp * fwd + 0.07 * a + 0.09 * kn + clamp(this.accS, -10, 10) * 0.008;
     const sideLean = -0.09 * amp * dx - clamp(this.turnS, -5, 5) * 0.018;
     const gaitYaw = -cs * lerp(0.1, 0.17, runK) * amp * fwd;
     const hipRoll = -sn * 0.045 * amp;
     hips.rotation.set(-lean * 0.3, gaitYaw - 0.3 * a, hipRoll + sideLean * 0.4, 'YXZ');
     // a runner's pelvis is lowest at mid-stance and highest in the flight phase (walking gets its bob from the leg reach below)
     const bob = -0.04 * runK * amp * Math.cos(2 * TAU * (ph - duty * 0.5));
-    hips.position.set(-sn * lerp(0.016, 0.008, runK) * amp, HIP_Y - 0.02 - 0.01 * amp - 0.035 * runK * amp - 0.022 * a + bob, 0.012 * runK * amp);
+    hips.position.set(-sn * lerp(0.016, 0.008, runK) * amp, HIP_Y - 0.02 - 0.01 * amp - 0.035 * runK * amp - 0.022 * a - 0.415 * kn + bob, 0.012 * runK * amp);
     // never ask a leg to reach further than it can: the pelvis sinks until both feet are reachable
     const reach = (side, ank) => {
       _hip.set(side * HIP_X, -HIP_DROP, 0).applyQuaternion(hips.quaternion).add(hips.position);
@@ -1065,7 +1070,8 @@ export class SoldierModel {
     // ---- legs ----
     const leg = (side, ank, p, yaw, legG, shinG, footG) => {
       _hip.set(side * HIP_X, -HIP_DROP, 0).applyQuaternion(hips.quaternion).add(hips.position);
-      _pole.set(side * (0.26 + 0.02 * amp) + dx * 0.35 * amp, 0, -1).normalize();
+      // standing: knees forward. Kneeling: the front knee comes up, the rear knee goes down to the ground.
+      _pole.set(side * (lerp(0.26, 0.08, kn) + 0.02 * amp) + dx * 0.35 * amp, (side < 0 ? 0.6 : -0.9) * kn, -1).normalize();
       let ax = ank.x - _hip.x;
       let ay = ank.y - _hip.y;
       let az = ank.z - _hip.z;

@@ -7,6 +7,7 @@ import { raySphere, rayCylinder } from './hit.js';
 import { fireBullet } from './combat.js';
 
 const EYE = 1.62;
+const KNEEL_DROP = 0.44; // how far the eyes sink when the soldier kneels
 const _m = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 const gauss = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.87;
@@ -65,6 +66,13 @@ export class Bot {
     this.stuckX = 0;
     this.stuckZ = 0;
     this.aimHead = false;
+    this.kneel = false;
+    this.crouchT = 0.5 + Math.random() * 2;
+  }
+
+  /** Eye height above the feet (lower while kneeling). */
+  get eye() {
+    return EYE - (this.model ? KNEEL_DROP * this.model.crouchS : 0);
   }
 
   spawn(x, z, yaw) {
@@ -85,15 +93,16 @@ export class Bot {
   }
 
   eyePos(out) {
-    return out.set(this.pos.x, this.pos.y + EYE, this.pos.z);
+    return out.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
   }
 
   hitTest(ox, oy, oz, dx, dy, dz, maxT) {
     const p = this.pos;
-    const th = raySphere(ox, oy, oz, dx, dy, dz, p.x, p.y + 1.66, p.z, 0.16);
+    const drop = this.model ? KNEEL_DROP * this.model.crouchS : 0;
+    const th = raySphere(ox, oy, oz, dx, dy, dz, p.x, p.y + 1.66 - drop, p.z, 0.16);
     if (th >= 0 && th < maxT) return { t: th, part: 'head' };
-    const tb = rayCylinder(ox, oy, oz, dx, dy, dz, p.x, p.z, 0.25, p.y + 0.02, p.y + 1.52);
-    if (tb >= 0 && tb < maxT) return { t: tb, part: oy + dy * tb < p.y + 0.8 ? 'leg' : 'body' };
+    const tb = rayCylinder(ox, oy, oz, dx, dy, dz, p.x, p.z, 0.25, p.y + 0.02, p.y + 1.52 - drop);
+    if (tb >= 0 && tb < maxT) return { t: tb, part: oy + dy * tb < p.y + 0.8 - drop * 0.6 ? 'leg' : 'body' };
     return null;
   }
 
@@ -157,7 +166,7 @@ export class Bot {
   _sense() {
     const g = this.game;
     const ex = this.pos.x;
-    const ey = this.pos.y + EYE;
+    const ey = this.pos.y + this.eye;
     const ez = this.pos.z;
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
@@ -174,7 +183,7 @@ export class Bot {
       const dot = (dx * fx + dz * fz) / (d || 1);
       const aware = c === this.target || c === this.attacker || d < 6 || (dot > 0.3 && d < 62);
       if (!aware) continue;
-      const top = c.pos.y + (c.eye || EYE);
+      const top = c.pos.y + (c.eye || EYE); // bots report a lower eye while kneeling
       if (g.world.blocked(ex, ey, ez, c.pos.x, top, c.pos.z) && g.world.blocked(ex, ey, ez, c.pos.x, c.pos.y + 0.95, c.pos.z)) continue;
       const sc = d * (c === this.target ? 0.7 : 1);
       if (sc < bestD) {
@@ -312,9 +321,10 @@ export class Bot {
     const def = this.def;
     const diff = g.match.diff;
     const ex = this.pos.x;
-    const ey = this.pos.y + EYE;
+    const ey = this.pos.y + this.eye;
     const ez = this.pos.z;
-    const ty = t.pos.y + (t.isPlayer ? t.eye * 0.8 : this.aimHead ? 1.6 : 1.22);
+    const tDrop = t.model ? KNEEL_DROP * t.model.crouchS : 0;
+    const ty = t.pos.y + (t.isPlayer ? t.eye * 0.8 : (this.aimHead ? 1.6 : 1.22) - tDrop * (this.aimHead ? 1 : 0.75));
     let dx = t.pos.x - ex;
     let dy = ty - ey;
     let dz = t.pos.z - ez;
@@ -369,7 +379,7 @@ export class Bot {
       const dz = t.pos.z - this.pos.z;
       const d = Math.hypot(dx, dz) || 1;
       wantYaw = Math.atan2(-dx, -dz);
-      wantPitch = Math.atan2(t.pos.y + (t.isPlayer ? t.eye * 0.8 : 1.22) - (this.pos.y + EYE), d);
+      wantPitch = Math.atan2(t.pos.y + (t.isPlayer ? t.eye * 0.8 : 1.22 - 0.75 * (t.model ? KNEEL_DROP * t.model.crouchS : 0)) - (this.pos.y + this.eye), d);
       // movement: path (closing in) or strafe
       this.strafeT -= dt;
       if (this.strafeT <= 0) {
@@ -405,10 +415,23 @@ export class Bot {
           speed = 0;
         }
       }
+      // drop to a knee to shoot, then get up and move again
+      const facing = Math.abs(angleDelta(this.yaw, wantYaw));
+      const holding = !(this.path && this.pi < this.path.length) && d > 8;
+      this.crouchT -= dt;
+      if (this.visible && holding && facing < 0.5) {
+        if (this.crouchT <= 0) {
+          this.kneel = !this.kneel;
+          this.crouchT = this.kneel ? 1.2 + Math.random() * 2.0 : 2.0 + Math.random() * 3.5;
+        }
+      } else if (this.kneel) {
+        this.kneel = false;
+        this.crouchT = 0.5 + Math.random() * 1.5;
+      }
+      if (this.kneel) speed = 0;
       // fire control
       this.react -= dt;
       this.settle = Math.max(1, this.settle - dt * 1.5);
-      const facing = Math.abs(angleDelta(this.yaw, wantYaw));
       const mayFire = this.visible && this.react <= 0 && facing < 0.22 && (!t.isPlayer || this.token) && d < 72;
       if (mayFire) {
         if (this.burst <= 0) {
@@ -452,10 +475,10 @@ export class Bot {
       this.settle = Math.max(1, this.settle - dt);
     }
     // turn like a person: quick, but never an instant snap (the feet have to follow)
-    const turnMax = (this.state === 'fight' ? 9.5 : 7.5) * (0.8 + 0.2 * diff.speed) * dt;
+    const turnMax = (this.kneel ? 3 : this.state === 'fight' ? 9.5 : 7.5) * (0.8 + 0.2 * diff.speed) * dt; // a kneeling soldier pivots slowly
     this.yaw += clamp(angleDelta(this.yaw, dampAngle(this.yaw, wantYaw, this.state === 'fight' ? 11 : 7, dt)), -turnMax, turnMax);
     this.pitch = damp(this.pitch, clamp(wantPitch, -1, 1), 9, dt);
     this._move(dt, wx, wz, speed);
-    if (this.model) this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw });
+    if (this.model) this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw, crouch: this.kneel ? 1 : 0 });
   }
 }

@@ -395,7 +395,7 @@ export class Hud {
       for (const c of game.combatants) {
         if (c === p || c.team !== p.team || !c.alive) continue;
         const dx = c.pos.x - cam.position.x;
-        const dy = c.pos.y + 2.0 - cam.position.y;
+        const dy = c.pos.y + 0.38 + (c.eye ?? 1.62) - cam.position.y; // follows a teammate who kneels
         const dz = c.pos.z - cam.position.z;
         const d = Math.hypot(dx, dy, dz);
         if (d > 55) continue;
