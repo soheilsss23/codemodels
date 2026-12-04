@@ -73,6 +73,7 @@ export class Bot {
     this.scanPh = 0;
     this.ammo = 0;
     this.reloadT = 0;
+    this._sw = [false, false]; // foot swing states, to hear the plant
   }
 
   /** Eye height above the feet (lower while kneeling). */
@@ -326,6 +327,21 @@ export class Bot {
     this.pos.y = g.world.floorAt(this.pos.x, this.pos.z, 0.6);
   }
 
+  /** A foot plants: quiet, positional, muffled through walls. */
+  _footstep() {
+    const g = this.game;
+    const p = this.pos;
+    const cam = g.camera.position;
+    if (Math.hypot(p.x - cam.x, p.z - cam.z) > 40) return;
+    const fb = g.world.floorBox(p.x, p.z, p.y + 0.3);
+    g.audio.play(fb && fb.surf === 'sand' ? 'step_sand' : 'step', {
+      pos: [p.x, p.y + 0.1, p.z],
+      volume: this.speed > 5 ? 0.5 : 0.34,
+      ref: 4,
+      occluded: g.world.blocked(p.x, p.y + 0.3, p.z, cam.x, cam.y, cam.z),
+    });
+  }
+
   _shoot() {
     const g = this.game;
     const t = this.target;
@@ -518,6 +534,15 @@ export class Bot {
     this.yaw += clamp(angleDelta(this.yaw, dampAngle(this.yaw, wantYaw, this.state === 'fight' ? 11 : 7, dt)), -turnMax, turnMax);
     this.pitch = damp(this.pitch, clamp(wantPitch, -1, 1), 9, dt);
     this._move(dt, wx, wz, speed);
-    if (this.model) this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw, crouch: this.kneel ? 1 : 0, reload: this.reloadT > 0 ? 1 - this.reloadT / (this.def.reloadEmpty || this.def.reload) : 0 });
+    if (this.model) {
+      this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw, crouch: this.kneel ? 1 : 0, reload: this.reloadT > 0 ? 1 - this.reloadT / (this.def.reloadEmpty || this.def.reload) : 0 });
+      // footsteps: play on the frame a swing plants (only while actually moving)
+      const feet = this.model.feet;
+      for (let i = 0; i < 2; i++) {
+        const sw = !!feet[i].swing;
+        if (this._sw[i] && !sw && this.speed > 0.8) this._footstep();
+        this._sw[i] = sw;
+      }
+    }
   }
 }
