@@ -1,0 +1,548 @@
+// Bot AI: perception (FOV + line of sight), memory, nav-grid path following, strafing, burst fire
+// with a human-like aim error, attack tokens (limits how many bots shoot the player at once).
+import * as THREE from 'three';
+import { MATCH, WEAPONS } from '../config.js';
+import { clamp, damp, dampAngle, angleDelta } from '../engine/util.js';
+import { raySphere, rayCylinder } from './hit.js';
+import { fireBullet } from './combat.js';
+
+const EYE = 1.62;
+const KNEEL_DROP = 0.44; // how far the eyes sink when the soldier kneels
+const _m = new THREE.Vector3();
+const _eye = new THREE.Vector3();
+const gauss = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 0.87;
+const BOT_DEFS = {
+  ar: { ...WEAPONS.ar, pellets: 1 },
+  smg: { ...WEAPONS.smg, pellets: 1 },
+  shotgun: { ...WEAPONS.shotgun, pellets: 1, dmg: [46, 8], range: [6, 16] },
+};
+const RANGE = { ar: 24, smg: 13, shotgun: 6 };
+
+export class Bot {
+  constructor(game, team, name) {
+    this.game = game;
+    this.team = team;
+    this.name = name;
+    this.isPlayer = false;
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.yaw = 0;
+    this.pitch = 0;
+    this.kills = 0;
+    this.deaths = 0;
+    this.score = 0;
+    this.streak = 0;
+    this.lastSeen = new THREE.Vector3();
+    this.model = null;
+    this.def = BOT_DEFS.ar;
+    this.reset();
+  }
+
+  reset() {
+    this.health = MATCH.health;
+    this.alive = false;
+    this.spawnProt = 0;
+    this.lastHurt = -100;
+    this.lastWeapon = null;
+    this.attacker = null;
+    this.target = null;
+    this.visible = false;
+    this.seenT = -100;
+    this.react = 0;
+    this.settle = 1;
+    this.state = 'roam';
+    this.path = null;
+    this.pi = 0;
+    this.thinkT = Math.random() * 0.2;
+    this.burst = 0;
+    this.pauseT = 0;
+    this.shotT = 0;
+    this.strafe = Math.random() < 0.5 ? 1 : -1;
+    this.strafeT = 0;
+    this.speed = 0;
+    this.respawnT = 0;
+    this.token = false;
+    this.stuckT = 0;
+    this.stuckX = 0;
+    this.stuckZ = 0;
+    this.aimHead = false;
+    this.kneel = false;
+    this.crouchT = 0.5 + Math.random() * 2;
+    this.idleT = 0; // stands at a finished roam goal and scans before picking the next one
+    this.scanYaw = 0;
+    this.scanPh = 0;
+    this.ammo = 0;
+    this.reloadT = 0;
+    this._sw = [false, false]; // foot swing states, to hear the plant
+  }
+
+  /** Eye height above the feet (lower while kneeling). */
+  get eye() {
+    return EYE - (this.model ? KNEEL_DROP * this.model.crouchS : 0);
+  }
+
+  spawn(x, z, yaw) {
+    const g = this.game;
+    this.reset();
+    this.pos.set(x, g.world.floorAt(x, z), z);
+    this.yaw = yaw;
+    this.pitch = 0;
+    this.alive = true;
+    this.spawnProt = MATCH.spawnProtect;
+    const r = Math.random();
+    this.def = BOT_DEFS[r < 0.5 ? 'ar' : r < 0.8 ? 'smg' : 'shotgun'];
+    this.ammo = this.def.mag;
+    this.model = g.pool.acquire(this.team);
+    this.model.setWeapon(this.def.id);
+    this.model.revive(x, this.pos.y, z, yaw);
+    // fresh out of spawn: get your bearings before moving off
+    this.idleT = 0.6 + Math.random() * 1.4;
+    this.scanYaw = yaw;
+    this.scanPh = Math.random() * 6.283;
+    this.stuckX = x;
+    this.stuckZ = z;
+  }
+
+  eyePos(out) {
+    return out.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
+  }
+
+  hitTest(ox, oy, oz, dx, dy, dz, maxT) {
+    const p = this.pos;
+    const drop = this.model ? KNEEL_DROP * this.model.crouchS : 0;
+    const th = raySphere(ox, oy, oz, dx, dy, dz, p.x, p.y + 1.66 - drop, p.z, 0.16);
+    if (th >= 0 && th < maxT) return { t: th, part: 'head' };
+    const tb = rayCylinder(ox, oy, oz, dx, dy, dz, p.x, p.z, 0.25, p.y + 0.02, p.y + 1.52 - drop);
+    if (tb >= 0 && tb < maxT) return { t: tb, part: oy + dy * tb < p.y + 0.8 - drop * 0.6 ? 'leg' : 'body' };
+    return null;
+  }
+
+  damage(amount, attacker, fx, fz, part, def) {
+    if (!this.alive || this.spawnProt > 0) return false;
+    const g = this.game;
+    this.health -= amount;
+    this.lastHurt = g.time;
+    this.lastWeapon = def || null;
+    if (this.model) {
+      // which side the hit came from, in the soldier's own frame
+      const hx = this.pos.x - fx;
+      const hz = this.pos.z - fz;
+      const hl = Math.hypot(hx, hz) || 1;
+      // (a round travelling toward the soldier's right came from the left)
+      this.model.hit((hx * Math.cos(this.yaw) - hz * Math.sin(this.yaw)) / hl > 0 ? -1 : 1);
+    }
+    if (this.health <= 0) {
+      this.health = 0;
+      this.die(attacker, part, fx, fz);
+      return true;
+    }
+    if (attacker && attacker.alive && attacker.team !== this.team && !this.visible) {
+      this.attacker = attacker;
+      this.target = attacker;
+      this.seenT = g.time;
+      this.lastSeen.set(attacker.pos.x, attacker.pos.z);
+      this.react = Math.min(this.react || 9, g.match.diff.reaction * 0.7);
+      this.path = null;
+    }
+    return false;
+  }
+
+  die(attacker, part, fx = this.pos.x, fz = this.pos.z - 1) {
+    const g = this.game;
+    this.alive = false;
+    this.deaths++;
+    this.streak = 0;
+    this.respawnT = MATCH.respawn * (0.85 + Math.random() * 0.4);
+    this._release();
+    if (this.model) {
+      let dx = this.pos.x - fx;
+      let dz = this.pos.z - fz;
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      g.pool.kill(this.model, dx, dz, part, g.time);
+      this.model = null;
+    }
+    g.match.onKill(attacker, this, part === 'head', this.lastWeapon);
+  }
+
+  _release() {
+    if (this.token) {
+      this.game.match.tokens.delete(this);
+      this.token = false;
+    }
+  }
+
+  // ------------------------------------------------------------------ perception
+  _sense() {
+    const g = this.game;
+    const ex = this.pos.x;
+    const ey = this.pos.y + this.eye;
+    const ez = this.pos.z;
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    let best = null;
+    let bestD = Infinity;
+    const list = g.combatants;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c.alive || c.team === this.team) continue;
+      const dx = c.pos.x - ex;
+      const dz = c.pos.z - ez;
+      const d = Math.hypot(dx, dz);
+      if (d > 78) continue;
+      const dot = (dx * fx + dz * fz) / (d || 1);
+      const aware = c === this.target || c === this.attacker || d < 6 || (dot > 0.3 && d < 62);
+      if (!aware) continue;
+      const top = c.pos.y + (c.eye || EYE); // bots report a lower eye while kneeling
+      if (g.world.blocked(ex, ey, ez, c.pos.x, top, c.pos.z) && g.world.blocked(ex, ey, ez, c.pos.x, c.pos.y + 0.95, c.pos.z)) continue;
+      const sc = d * (c === this.target ? 0.7 : 1);
+      if (sc < bestD) {
+        bestD = sc;
+        best = c;
+      }
+    }
+    if (best) {
+      if (best !== this.target) {
+        this.target = best;
+        this.react = g.match.diff.reaction * (0.8 + Math.random() * 0.5);
+        this.settle = 2.4;
+        this.burst = 0;
+        this.pauseT = 0;
+        this.aimHead = Math.random() < (g.match.diff.aimErr < 0.035 ? 0.3 : 0.1);
+      }
+      this.visible = true;
+      this.seenT = g.time;
+      this.lastSeen.set(best.pos.x, best.pos.z);
+      g.match.report(this.team, best.pos.x, best.pos.z);
+      if (best.isPlayer) {
+        if (!this.token) {
+          if (g.match.tokens.size < g.match.maxTokens) {
+            g.match.tokens.add(this);
+            this.token = true;
+          }
+        }
+      } else this._release();
+    } else {
+      this.visible = false;
+      if (this.token && g.time - this.seenT > 2.5) this._release();
+    }
+  }
+
+  _goto(x, z) {
+    const g = this.game;
+    const p = g.nav.findPath(this.pos.x, this.pos.z, x, z, 9000);
+    this.path = p;
+    this.pi = 0;
+    return !!p;
+  }
+
+  _pickGoal() {
+    const g = this.game;
+    const intel = g.match.intel[this.team];
+    if (intel && g.time - intel.t < 12 && Math.random() < 0.55) return { x: intel.x + (Math.random() - 0.5) * 6, z: intel.z + (Math.random() - 0.5) * 6 };
+    const hs = g.level.hotspots;
+    const front = this.team === 'blue' ? -1 : 1;
+    for (let k = 0; k < 12; k++) {
+      const h = hs[(Math.random() * hs.length) | 0];
+      if (Math.random() < 0.7 ? Math.sign(h.z) === front || Math.abs(h.z) < 12 : true) return h;
+    }
+    return hs[(Math.random() * hs.length) | 0];
+  }
+
+  _think() {
+    const g = this.game;
+    this._sense();
+    const t = this.target;
+    if (t && !t.alive) {
+      this.target = null;
+      this.visible = false;
+      this._release();
+    }
+    if (this.target) this.idleT = 0; // contact cancels the sightseeing pause
+    if (this.target && this.visible) {
+      this.state = 'fight';
+      const d = Math.hypot(this.target.pos.x - this.pos.x, this.target.pos.z - this.pos.z);
+      const want = RANGE[this.def.id] || 20;
+      if (d > want + 9) this._goto(this.target.pos.x, this.target.pos.z);
+      else this.path = null;
+      if (this.def.id === 'shotgun' && d > 16) {
+        this.target = null;
+        this.state = 'hunt';
+      }
+    } else if (this.target && g.time - this.seenT < 5) {
+      this.state = 'hunt';
+      if (!this.path || this.pi >= this.path.length || Math.hypot(this.lastSeen.x - this.pos.x, this.lastSeen.z - this.pos.z) < 2.5) {
+        if (!this._goto(this.lastSeen.x, this.lastSeen.z)) this.target = null;
+      }
+    } else {
+      this.state = 'roam';
+      this.target = null;
+      if (this.idleT <= 0 && (!this.path || this.pi >= this.path.length)) {
+        const goal = this._pickGoal();
+        if (!this._goto(goal.x, goal.z)) this.path = null;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ actions
+  _move(dt, wx, wz, speed) {
+    const g = this.game;
+    const nav = g.nav;
+    const v = this.vel;
+    // keep a little distance from other soldiers
+    let px = 0;
+    let pz = 0;
+    const list = g.combatants;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (c === this || !c.alive) continue;
+      const dx = this.pos.x - c.pos.x;
+      const dz = this.pos.z - c.pos.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < 0.64 && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        px += (dx / d) * (0.8 - d) * 5;
+        pz += (dz / d) * (0.8 - d) * 5;
+      }
+    }
+    v.x = damp(v.x, wx * speed + px, 9, dt);
+    v.z = damp(v.z, wz * speed + pz, 9, dt);
+    const nx = this.pos.x + v.x * dt;
+    const nz = this.pos.z + v.z * dt;
+    if (nav.isWalkable(nx, nz)) {
+      this.pos.x = nx;
+      this.pos.z = nz;
+    } else if (nav.isWalkable(nx, this.pos.z)) {
+      this.pos.x = nx;
+      v.z = 0;
+    } else if (nav.isWalkable(this.pos.x, nz)) {
+      this.pos.z = nz;
+      v.x = 0;
+    } else {
+      v.x = 0;
+      v.z = 0;
+    }
+    this.speed = Math.hypot(v.x, v.z);
+    this.pos.y = g.world.floorAt(this.pos.x, this.pos.z, 0.6);
+  }
+
+  /** A foot plants: quiet, positional, muffled through walls. */
+  _footstep() {
+    const g = this.game;
+    const p = this.pos;
+    const cam = g.camera.position;
+    if (Math.hypot(p.x - cam.x, p.z - cam.z) > 40) return;
+    const fb = g.world.floorBox(p.x, p.z, p.y + 0.3);
+    g.audio.play(fb && fb.surf === 'sand' ? 'step_sand' : 'step', {
+      pos: [p.x, p.y + 0.1, p.z],
+      volume: this.speed > 5 ? 0.5 : 0.34,
+      ref: 4,
+      occluded: g.world.blocked(p.x, p.y + 0.3, p.z, cam.x, cam.y, cam.z),
+    });
+  }
+
+  _shoot() {
+    const g = this.game;
+    const t = this.target;
+    const def = this.def;
+    const diff = g.match.diff;
+    const ex = this.pos.x;
+    const ey = this.pos.y + this.eye;
+    const ez = this.pos.z;
+    const tDrop = t.model ? KNEEL_DROP * t.model.crouchS : 0;
+    const ty = t.pos.y + (t.isPlayer ? t.eye * 0.8 : (this.aimHead ? 1.6 : 1.22) - tDrop * (this.aimHead ? 1 : 0.75));
+    let dx = t.pos.x - ex;
+    let dy = ty - ey;
+    let dz = t.pos.z - ez;
+    let l = Math.hypot(dx, dy, dz) || 1;
+    dx /= l;
+    dy /= l;
+    dz /= l;
+    const tv = Math.hypot(t.vel.x, t.vel.z);
+    const err = diff.aimErr * this.settle * (1 + tv * 0.11) * (1 + this.speed * 0.14) * (def.id === 'shotgun' ? 1.5 : 1);
+    dx += gauss() * err;
+    dy += gauss() * err * 0.7;
+    dz += gauss() * err;
+    l = Math.hypot(dx, dy, dz);
+    dx /= l;
+    dy /= l;
+    dz /= l;
+    const mul = t.isPlayer ? diff.dmgMul : 0.75;
+    const res = fireBullet(g, this, ex, ey, ez, dx, dy, dz, def, mul);
+    this.model.muzzleWorld(_m);
+    g.effects.muzzle(_m.x, _m.y, _m.z, dx, dy, dz, def.id === 'shotgun' ? 1.3 : 0.9);
+    g.effects.tracer(_m.x, _m.y, _m.z, res.x, res.y, res.z);
+    const p = g.camera.position;
+    const occ = g.world.blocked(_m.x, _m.y, _m.z, p.x, p.y, p.z);
+    g.audio.play(def.sound, { pos: [_m.x, _m.y, _m.z], volume: 0.95, ref: 10, reverb: 0.3, occluded: occ });
+    this.model.fire();
+    this.spotT = g.time;
+    // ammunition: an empty magazine means a real reload pause
+    this.ammo--;
+    if (this.ammo <= 0) {
+      this.ammo = 0;
+      this.reloadT = this.def.reloadEmpty || this.def.reload;
+    }
+  }
+
+  update(dt) {
+    const g = this.game;
+    if (!this.alive) {
+      this.respawnT -= dt;
+      if (this.respawnT <= 0 && g.match.state === 'playing') g.match.respawn(this);
+      return;
+    }
+    this.spawnProt = Math.max(0, this.spawnProt - dt);
+    if (this.reloadT > 0) {
+      this.reloadT -= dt;
+      if (this.reloadT <= 0) {
+        this.reloadT = 0;
+        this.ammo = this.def.mag; // fresh magazine seated
+      }
+    }
+    if (g.time - this.lastHurt > MATCH.regenDelay && this.health < MATCH.health) this.health = Math.min(MATCH.health, this.health + MATCH.regenRate * dt);
+    this.thinkT -= dt;
+    if (this.thinkT <= 0) {
+      this.thinkT = 0.13 + Math.random() * 0.07;
+      this._think();
+    }
+    const diff = g.match.diff;
+    const t = this.target;
+    let wx = 0;
+    let wz = 0;
+    let speed = 0;
+    let wantYaw = this.yaw;
+    let wantPitch = 0;
+    if (this.state === 'fight' && t) {
+      const dx = t.pos.x - this.pos.x;
+      const dz = t.pos.z - this.pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      wantYaw = Math.atan2(-dx, -dz);
+      wantPitch = Math.atan2(t.pos.y + (t.isPlayer ? t.eye * 0.8 : 1.22 - 0.75 * (t.model ? KNEEL_DROP * t.model.crouchS : 0)) - (this.pos.y + this.eye), d);
+      // movement: path (closing in) or strafe
+      this.strafeT -= dt;
+      if (this.strafeT <= 0) {
+        this.strafeT = 0.6 + Math.random() * 1.1;
+        this.strafe = Math.random() < 0.5 ? 1 : -1;
+      }
+      const want = RANGE[this.def.id] || 20;
+      let fwd = d > want + 3 ? 1 : d < want * 0.45 ? -0.8 : 0;
+      if (this.path && this.pi < this.path.length) {
+        const wp = this.path[this.pi];
+        const px = wp.x - this.pos.x;
+        const pz = wp.z - this.pos.z;
+        const pd = Math.hypot(px, pz);
+        if (pd < 0.4) this.pi++;
+        else {
+          wx = px / pd;
+          wz = pz / pd;
+          speed = 4.2 * diff.speed;
+        }
+      }
+      if (speed === 0) {
+        const sx = (-dz / d) * this.strafe;
+        const sz = (dx / d) * this.strafe;
+        wx = sx * 0.8 + (dx / d) * fwd;
+        wz = sz * 0.8 + (dz / d) * fwd;
+        const l = Math.hypot(wx, wz) || 1;
+        wx /= l;
+        wz /= l;
+        speed = 2.3 * diff.speed;
+        if (!g.nav.isWalkable(this.pos.x + wx * 0.8, this.pos.z + wz * 0.8)) {
+          this.strafe = -this.strafe;
+          this.strafeT = 0.5;
+          speed = 0;
+        }
+      }
+      // drop to a knee to shoot, then get up and move again
+      const facing = Math.abs(angleDelta(this.yaw, wantYaw));
+      const holding = !(this.path && this.pi < this.path.length) && d > 8;
+      this.crouchT -= dt;
+      if (this.visible && holding && facing < 0.5) {
+        if (this.crouchT <= 0) {
+          this.kneel = !this.kneel;
+          this.crouchT = this.kneel ? 1.2 + Math.random() * 2.0 : 2.0 + Math.random() * 3.5;
+        }
+      } else if (this.kneel) {
+        this.kneel = false;
+        this.crouchT = 0.5 + Math.random() * 1.5;
+      }
+      if (this.kneel) speed = 0;
+      // fire control
+      this.react -= dt;
+      this.settle = Math.max(1, this.settle - dt * 1.5);
+      const mayFire = this.visible && this.react <= 0 && facing < 0.22 && this.reloadT <= 0 && (!t.isPlayer || this.token) && d < 72;
+      if (mayFire) {
+        if (this.burst <= 0) {
+          this.pauseT -= dt;
+          if (this.pauseT <= 0) {
+            this.burst = diff.burst[0] + ((Math.random() * (diff.burst[1] - diff.burst[0] + 1)) | 0);
+            this.shotT = 0;
+          }
+        } else {
+          this.shotT -= dt;
+          if (this.shotT <= 0) {
+            this._shoot();
+            this.shotT += 60 / (this.def.rpm * 0.88);
+            if (--this.burst <= 0) this.pauseT = diff.pause[0] + Math.random() * (diff.pause[1] - diff.pause[0]);
+          }
+        }
+      }
+    } else {
+      // roam / hunt: follow the path
+      if (this.path && this.pi < this.path.length) {
+        const wp = this.path[this.pi];
+        const px = wp.x - this.pos.x;
+        const pz = wp.z - this.pos.z;
+        const pd = Math.hypot(px, pz);
+        if (pd < 0.45) {
+          this.pi++;
+          if (this.state === 'roam' && this.pi >= this.path.length) {
+            // arrived: stand a moment and look around before moving on
+            this.idleT = 1.2 + Math.random() * 1.8;
+            this.scanYaw = this.yaw;
+            this.scanPh = Math.random() * 6.283;
+          }
+        } else {
+          wx = px / pd;
+          wz = pz / pd;
+          // sprint the long leg of a route (weapon in the sprint carry), jog the last stretch
+          const lp = this.path[this.path.length - 1];
+          const far = Math.hypot(lp.x - this.pos.x, lp.z - this.pos.z) > 8;
+          speed = (this.state === 'hunt' ? (far ? 5.4 : 4.6) : far ? 6.2 : 3.7) * diff.speed;
+          wantYaw = Math.atan2(-wx, -wz);
+        }
+      } else if (this.idleT > 0) {
+        // holding at the goal: a slow sweep of the head, weapon still at the low ready
+        this.idleT -= dt;
+        speed = 0;
+        wantYaw = this.scanYaw + Math.sin(g.time * 1.25 + this.scanPh) * 0.5;
+      }
+      // unstick
+      this.stuckT += dt;
+      if (this.stuckT > 2.5) {
+        if (Math.hypot(this.pos.x - this.stuckX, this.pos.z - this.stuckZ) < 0.6) this.path = null;
+        this.stuckT = 0;
+        this.stuckX = this.pos.x;
+        this.stuckZ = this.pos.z;
+      }
+      this.settle = Math.max(1, this.settle - dt);
+    }
+    // turn like a person: quick, but never an instant snap (the feet have to follow)
+    const turnMax = (this.kneel ? 3 : this.state === 'fight' ? 9.5 : 7.5) * (0.8 + 0.2 * diff.speed) * dt; // a kneeling soldier pivots slowly
+    this.yaw += clamp(angleDelta(this.yaw, dampAngle(this.yaw, wantYaw, this.state === 'fight' ? 11 : 7, dt)), -turnMax, turnMax);
+    this.pitch = damp(this.pitch, clamp(wantPitch, -1, 1), 9, dt);
+    this._move(dt, wx, wz, speed);
+    if (this.model) {
+      this.model.animate(dt, { x: this.pos.x, y: this.pos.y, z: this.pos.z, speed: this.speed, vx: this.vel.x, vz: this.vel.z, aim: this.state === 'fight' && t && (this.visible || g.time - this.seenT < 1.5) ? 1 : 0, pitch: this.pitch, yaw: this.yaw, crouch: this.kneel ? 1 : 0, reload: this.reloadT > 0 ? 1 - this.reloadT / (this.def.reloadEmpty || this.def.reload) : 0 });
+      // footsteps: play on the frame a swing plants (only while actually moving)
+      const feet = this.model.feet;
+      for (let i = 0; i < 2; i++) {
+        const sw = !!feet[i].swing;
+        if (this._sw[i] && !sw && this.speed > 0.8) this._footstep();
+        this._sw[i] = sw;
+      }
+    }
+  }
+}
