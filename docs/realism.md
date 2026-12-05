@@ -31,7 +31,11 @@ the reference sheets in `image-search/`.
       bumped +0.4 per player shot and +0.18…0.35 on close whizzes, decaying at 1.3/s.
       Probe: peak 0.65 under auto fire, cleared to 0; pixel diff 58% at full strength.
       Shot: `shots/g6_dirt.png`.
-- [ ] **G7 Per-weapon camera kick** — real recoil patterns with ADS recovery, not just viewmodel shake.
+- [x] **G7 Per-weapon camera kick** — real recoil patterns with ADS recovery, not just viewmodel shake.
+      Deterministic `pattern` drift arrays per weapon (AR climbs then S-drifts, SMG wiggles fast,
+      shot/sniper mostly vertical), burst index resets after a 0.28 s pause, viewmodel roll/yaw
+      follow the drift, recovery snaps back ~1.9× faster while ADS. Probe: 8/8 large-drift signs
+      matched, idx reset to 0, ADS residual 0.00145 vs hip 0.00249 after 0.5 s.
 - [ ] **G8 Ambient motion** — heat shimmer on asphalt, dust motes in sun shafts, cloth/pole sway.
 
 ## E — Environment

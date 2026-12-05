@@ -382,7 +382,8 @@ export class Player {
     r.p = damp(r.p, r.tp, 30, dt);
     r.y = damp(r.y, r.ty, 30, dt);
     const since = g.time - this.lastShot;
-    const rate = since > 0.1 ? ars.def.recover : ars.def.recover * 0.1;
+    // recovery snaps back faster while ADS — the sight settles on target sooner
+    const rate = (since > 0.1 ? ars.def.recover : ars.def.recover * 0.1) * (1 + ars.adsK * 0.9);
     r.tp = damp(r.tp, 0, rate, dt);
     r.ty = damp(r.ty, 0, rate, dt);
     this.shake = damp(this.shake, 0, 6, dt);

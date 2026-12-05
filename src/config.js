@@ -6,6 +6,8 @@ export const WEAPONS = {
     spreadHip: 0.034, spreadAds: 0.0028, spreadMove: 0.02, spreadAir: 0.07, bloom: 0.005, bloomMax: 0.04,
     adsFov: 48, adsTime: 0.22, reload: 2.0, reloadEmpty: 2.5, draw: 0.5,
     kickUp: 0.0105, kickSide: 0.0045, recover: 6, move: 0.96, sound: 'ar', tracer: 0.7, shell: 0.9,
+    // signed horizontal drift per shot within a burst (CoD-style climb pattern)
+    pattern: [0, 0.15, 0.45, 0.8, 1, 0.85, 0.5, 0.1, -0.3, -0.7, -1, -0.8, -0.4, 0.2, 0.6, 1],
   },
   smg: {
     id: 'smg', name: 'VESPER-9', cls: 'SUBMACHINE GUN', auto: true, rpm: 900, mag: 32, reserve: 160,
@@ -13,6 +15,7 @@ export const WEAPONS = {
     spreadHip: 0.026, spreadAds: 0.0045, spreadMove: 0.012, spreadAir: 0.05, bloom: 0.0035, bloomMax: 0.035,
     adsFov: 56, adsTime: 0.16, reload: 1.7, reloadEmpty: 2.1, draw: 0.4,
     kickUp: 0.0075, kickSide: 0.005, recover: 7, move: 1.0, sound: 'smg', tracer: 0.6, shell: 0.7,
+    pattern: [0, 0.4, 0.9, 1, 0.5, -0.3, -0.9, -1, -0.5, 0.3, 0.9, 1],
   },
   shotgun: {
     id: 'shotgun', name: 'BREACHER 12', cls: 'SHOTGUN', auto: false, rpm: 70, mag: 7, reserve: 35,
@@ -20,6 +23,7 @@ export const WEAPONS = {
     spreadHip: 0.062, spreadAds: 0.046, spreadMove: 0.01, spreadAir: 0.03, bloom: 0, bloomMax: 0,
     adsFov: 60, adsTime: 0.24, reload: 0.5, reloadEmpty: 0.5, draw: 0.55,
     kickUp: 0.06, kickSide: 0.012, recover: 5, move: 0.94, sound: 'shotgun', tracer: 0.25, shell: 1.0, pump: true, shellReload: true,
+    pattern: [0, 0.3, -0.25],
   },
   sniper: {
     id: 'sniper', name: 'LONGBOW .308', cls: 'SNIPER RIFLE', auto: false, rpm: 46, mag: 5, reserve: 25,
@@ -27,6 +31,7 @@ export const WEAPONS = {
     spreadHip: 0.085, spreadAds: 0.0004, spreadMove: 0.04, spreadAir: 0.12, bloom: 0, bloomMax: 0,
     adsFov: 15, adsTime: 0.36, reload: 2.7, reloadEmpty: 3.1, draw: 0.7,
     kickUp: 0.055, kickSide: 0.01, recover: 4, move: 0.88, sound: 'sniper', tracer: 1, shell: 1.2, bolt: true, scope: true,
+    pattern: [0, 0.4, -0.3],
   },
   pistol: {
     id: 'pistol', name: 'P-45', cls: 'HANDGUN', auto: false, rpm: 420, mag: 12, reserve: 60,
@@ -34,6 +39,7 @@ export const WEAPONS = {
     spreadHip: 0.02, spreadAds: 0.004, spreadMove: 0.01, spreadAir: 0.05, bloom: 0.008, bloomMax: 0.04,
     adsFov: 60, adsTime: 0.13, reload: 1.45, reloadEmpty: 1.75, draw: 0.3,
     kickUp: 0.017, kickSide: 0.006, recover: 8, move: 1.04, sound: 'pistol', tracer: 0.5, shell: 0.6,
+    pattern: [0, 0.5, -0.4, 0.6, -0.5],
   },
 };
 

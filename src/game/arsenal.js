@@ -352,6 +352,7 @@ export class Arsenal {
     w.mag--;
     this.nextShot = 60 / def.rpm;
     this.sprintOut = 0.3;
+    const gap = g.time - (p.lastShot || -9); // capture before the timestamp moves
     p.lastShot = g.time;
     if (g.fx && g.fx.u) g.fx.u.uDirt.value = Math.min(1, g.fx.u.uDirt.value + 0.4); // kick dust onto the lens
     const spread = this.spread;
@@ -394,14 +395,18 @@ export class Arsenal {
     // recoil: camera + viewmodel springs
     const ads = this.adsK;
     const cr = p.crouching ? 0.85 : 1;
+    // per-weapon kick pattern: deterministic drift through the burst + a little life
+    this.shotIdx = gap > 0.28 ? 0 : (this.shotIdx || 0) + 1;
+    const pat = def.pattern || [0];
+    const drift = pat[this.shotIdx % pat.length];
     p.recoil.tp += def.kickUp * lerp(1, 0.72, ads) * cr;
-    p.recoil.ty += (Math.random() - 0.5) * 2 * def.kickSide * lerp(1, 0.7, ads);
+    p.recoil.ty += (drift * 0.85 + (Math.random() - 0.5) * 0.3) * def.kickSide * lerp(1, 0.7, ads);
     p.shake = Math.min(1, p.shake + def.kickUp * 2.4);
     const s = Math.pow(def.kickUp / 0.0105, 0.6) * lerp(1, 0.6, ads) * cr;
     this.kz.v += 0.95 * s;
     this.kr.v += 2.3 * s;
-    this.kroll.v += (Math.random() - 0.5) * 1.6 * s;
-    this.kyaw.v += (Math.random() - 0.5) * 0.9 * s;
+    this.kroll.v += (drift * 0.5 + (Math.random() - 0.5)) * 1.3 * s;
+    this.kyaw.v += (drift * 0.4 + (Math.random() - 0.5) * 0.6) * 0.9 * s;
     this.slideT = 0.09;
     if (def.pump) this.cycle = { kind: 'pump', t: 0, dur: 0.62, ev: 0 };
     else if (def.bolt) this.cycle = { kind: 'bolt', t: 0, dur: 1.05, ev: 0 };
