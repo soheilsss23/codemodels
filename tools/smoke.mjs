@@ -603,7 +603,7 @@ function runTests() {
       g.render(1 / 60);
       step(2);
       seen.push(D.renderer.getPixelRatio().toFixed(2));
-      if (g.fx.u.uExposure.value !== 1 || g.settings.quality !== q || g.appliedQuality !== q) ok = false;
+      if (g.fx.u.uExposure.value !== 1.12 || g.settings.quality !== q || g.appliedQuality !== q) ok = false;
     }
     return { ok: ok && seen[0] === '0.80' && seen[1] === '1.00' && seen[2] === '1.00', detail: `pixel ratio ${seen.join(' / ')}` };
   });

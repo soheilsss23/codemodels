@@ -1,0 +1,63 @@
+# DUSTLINE — Realism roadmap (piece by piece)
+
+Rule: **one item = one round**. Each round picks the next unchecked item, implements it fully,
+screenshots it, runs the battery (test:soldier, smoke, probes) and ships. Check the box when done.
+
+Reference basis: modern PBR pipelines (ACES tone mapping, GTAO, IBL, bloom, filmic grade —
+see github.com/victorfisac/rPBR, github.com/nolmoonen/pbr, and the deferred-PBR checklist in
+github.com/Maximilian-Winter/Shoonyakasha PR #8) plus the Call-of-Duty-style look targeted by
+the reference sheets in `image-search/`.
+
+## G — Graphics / rendering
+- [x] **G1 Lighting ratio + filmic grade** — sun key 5.0 / hemi fill 0.45 / env 0.62 (deep shadow
+      sides), exposure 1.12, subtler warm highlights, neutral saturation, tighter shadow contact.
+      Before/after: `shots/g0_re.png` → `shots/g1_re.png`.
+- [ ] **G2 Surface detail** — per-surface normal-map strength + tiling scale (walls, road, sand);
+      grunge/stain decals so big walls stop reading flat.
+- [ ] **G3 Contact occlusion** — GTAO radius/intensity tuning for corners, under crates and cars.
+- [ ] **G4 Road wear** — tire tracks, oil stains, cracks and patches as decals on the asphalt.
+- [ ] **G5 Sky & sun** — richer cloud layer, sun glare/veiling when looking toward the sun.
+- [ ] **G6 Firing debris on lens** — muzzle flash light spill + dirt/dust kicked on screen while shooting.
+- [ ] **G7 Per-weapon camera kick** — real recoil patterns with ADS recovery, not just viewmodel shake.
+- [ ] **G8 Ambient motion** — heat shimmer on asphalt, dust motes in sun shafts, cloth/pole sway.
+
+## E — Environment
+- [ ] **E1 Street clutter pass 1** — seeded barrels, pallets, tires, trash, sandbag walls along streets.
+- [ ] **E2 Building detail** — awnings, shutters, balconies, cables/poles, dishes, more signage.
+- [ ] **E3 Vegetation** — palms, dry bushes, grass tufts at sand edges (wind sway).
+- [ ] **E4 Vehicles** — more wrecks, damaged bodywork, flat tires, doors ajar.
+- [ ] **E5 Doorways & interiors** — recessed doors, dark interior planes behind windows.
+- [ ] **Ground blending** — worn sand↔pavement transitions, chipped curbs.
+
+## C — Characters (soldiers)
+- [ ] **C1 Faces** — eye/brow geometry, better skin shading at close range.
+- [ ] **C2 Silhouettes** — distinct gear per class: helmet types, vests, packs, ear pro.
+- [ ] **C3 Hit reactions** — flinch by hit location, stagger on heavy rounds, distinct deaths
+      (headshot snap vs body collapse).
+- [ ] **C4 Idle & move life** — breathing, weapon-ready shifts, lean into turns, weight transfer.
+- [ ] **C5 Uniforms** — procedural camo variants, dirt/wear gradients, readable patches.
+
+## W — Weapons
+- [ ] **W1 Firing life** — muzzle smoke, shell ejection, bolt/rack motion on reload start.
+- [ ] **W2 Sights** — red-dot/hofopt models for ADS on AR/SMG, correct sight picture.
+- [ ] **W3 Recoil feel** — camera kick + recovery per weapon (pairs with G7).
+- [ ] **W4 Hands** — finger index on trigger guard, support-hand placement variants per grip.
+
+## A — AI / bots
+- [ ] **A1 Marksmanship model** — first-shot delay, burst discipline, per-difficulty spread that
+      punishes standing still instead of instant laser.
+- [ ] **A2 Tactical tools** — suppressive fire on last-known position, pre-fire corners, grenades.
+- [ ] **A3 Cover & peek** — use boxes/walls for peeking, reposition when suppressed.
+- [ ] **A4 Squad behavior** — move in pairs, flank together, callouts (voice lines from grunt/cry bank).
+- [ ] **A5 Hearing** — bots react to nearby footsteps and gunfire, not just line of sight.
+
+## Au — Audio
+- [ ] **Au1 Ambience** — distant battle bed, wind shifts, reverb zones in alleys/interiors.
+- [ ] **Au2 Ballistics layer** — supersonic crack by distance, muffled shots behind cover.
+
+## UI
+- [ ] **U1 Feedback** — damage-direction indicator, killstreak banners, low-ammo warning.
+
+## Done in earlier rounds (context)
+- Bot footsteps (`0b6f3bd`), three looks per team (`2a077ee`), bot pain/death voices (`6bcbb50`),
+  CoD-Mobile-style touch controls + settings (`a5afbaf`), fullscreen-on-deploy for touch (this round).

@@ -57,10 +57,11 @@ export function createSky(renderer, scene, shadowSize = 2048) {
   const envRT = pmrem.fromScene(envScene, 0.03);
   uniforms.uDisc.value = 1;
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.95;
+  // realistic key/fill ratio: the sun carries the scene, ambient only opens the shadows
+  scene.environmentIntensity = 0.62;
   pmrem.dispose();
 
-  const sun = new THREE.DirectionalLight(0xffe6c4, 3.7);
+  const sun = new THREE.DirectionalLight(0xfff1de, 5.0);
   sun.position.copy(sunDir).multiplyScalar(150);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
@@ -74,11 +75,12 @@ export function createSky(renderer, scene, shadowSize = 2048) {
   c.near = 60;
   c.far = 240;
   sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.05;
-  sun.shadow.radius = 1.6;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 1.5;
   scene.add(sun, sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xefe6d6, 0xb59a72, 1.2);
+  // sky-blue fill from above, warm sand bounce from below — deliberately weak
+  const hemi = new THREE.HemisphereLight(0xdbe7f5, 0xa89072, 0.45);
   scene.add(hemi);
 
   scene.fog = new THREE.FogExp2(0xffffff, 0.0042);

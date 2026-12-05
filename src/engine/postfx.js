@@ -59,7 +59,7 @@ const FinalShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uExposure: { value: 1.0 },
+    uExposure: { value: 1.12 },
     uVignette: { value: 0.32 },
     uGrain: { value: 0.022 },
     uDamage: { value: 0 },
@@ -86,11 +86,11 @@ const FinalShader = {
       vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
       col *= uExposure;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, col * vec3(1.05, 1.0, 0.94), smoothstep(0.2, 1.2, l));
-      col = mix(col, col * vec3(0.94, 1.0, 1.08), 1.0 - smoothstep(0.0, 0.35, l));
-      col = mix(vec3(l), col, 1.06 - uDesat);
+      col = mix(col, col * vec3(1.035, 1.0, 0.965), smoothstep(0.2, 1.2, l));
+      col = mix(col, col * vec3(0.93, 1.0, 1.09), 1.0 - smoothstep(0.0, 0.35, l));
+      col = mix(vec3(l), col, 1.0 - uDesat);
       col = aces(col);
-      col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.26);
       float vig = smoothstep(0.22, 0.95, length(c) * 1.25);
       col *= 1.0 - vig * (uVignette + uAds * 0.3);
       col = mix(col, vec3(0.5, 0.02, 0.0) * (0.6 + 0.4 * col), clamp(vig * uDamage * 1.5 + uDamage * 0.12, 0.0, 0.85));
@@ -112,7 +112,7 @@ export class PostFX {
     // uniform objects shared with the game (this.u.uDamage.value = ...)
     this.u = {
       uTime: { value: 0 },
-      uExposure: { value: 1.0 },
+      uExposure: { value: 1.12 },
       uVignette: { value: 0.32 },
       uGrain: { value: 0.022 },
       uDamage: { value: 0 },
