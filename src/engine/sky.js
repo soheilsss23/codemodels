@@ -21,14 +21,18 @@ void main(){
   float h = max(d.y, 0.0);
   vec3 col = mix(vec3(0.80, 0.74, 0.64), vec3(0.16, 0.34, 0.62), pow(h, 0.5));
   float s = max(dot(d, uSunDir), 0.0);
-  col += vec3(1.0, 0.86, 0.62) * (pow(s, 6.0) * 0.22 + pow(s, 60.0) * 0.5);
-  col += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.9998, s) * 26.0 * uDisc;
+  // glare: a wide warm veil that opens up when you look into the sun, then the tight halo
+  col += vec3(1.0, 0.88, 0.66) * (pow(s, 1.6) * 0.13 + pow(s, 6.0) * 0.24 + pow(s, 60.0) * 0.55);
+  col += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.9998, s) * 30.0 * uDisc;
   vec2 uv = d.xz / (max(d.y, 0.0) + 0.12) * 0.55 + vec2(uTime * 0.004, 0.0);
+  // two cloud decks: a soft cumulus base and a wispy layer drifting a little faster
   float c = fbm(uv * 1.6);
-  float cov = smoothstep(0.52, 0.78, c) * smoothstep(0.02, 0.2, d.y);
-  vec3 cc = mix(vec3(0.62, 0.60, 0.62), vec3(1.25, 1.15, 1.0), smoothstep(0.5, 0.9, fbm(uv * 3.1 + 5.0)));
-  cc += vec3(1.0, 0.8, 0.55) * pow(s, 8.0) * 0.6;
-  col = mix(col, cc, cov * 0.8);
+  float c2 = fbm(uv * 3.4 + vec2(7.3, 2.1) + uTime * 0.006);
+  float cov = smoothstep(0.5, 0.76, c) * smoothstep(0.02, 0.2, d.y);
+  float wisp = smoothstep(0.6, 0.92, c2) * smoothstep(0.05, 0.4, d.y);
+  vec3 cc = mix(vec3(0.55, 0.54, 0.58), vec3(1.3, 1.2, 1.06), smoothstep(0.45, 0.9, c2 * 0.55 + c * 0.6));
+  cc += vec3(1.0, 0.8, 0.55) * pow(s, 8.0) * 0.7; // silver lining toward the sun
+  col = mix(col, cc, max(cov * 0.85, wisp * 0.4));
   col = mix(col, uGround, smoothstep(0.0, -0.06, d.y));
   gl_FragColor = vec4(clamp(col, 0.0, 64.0), 1.0);
 }`;

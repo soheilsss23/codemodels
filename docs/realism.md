@@ -23,7 +23,9 @@ the reference sheets in `image-search/`.
 - [x] **G4 Road wear** — twin wheel-track decals per lane (V/H sprites with phase-locked UVs),
       9 oil blobs near stops, 6 irregular repair patches; plaza paving layers over them naturally.
       Shots: `shots/g3_after_b.png` → `shots/g4_after_a.png`.
-- [ ] **G5 Sky & sun** — richer cloud layer, sun glare/veiling when looking toward the sun.
+- [x] **G5 Sky & sun** — two cloud decks (cumulus base + faster wispy layer) with silver lining,
+      wide warm glare veil + tighter halo when looking into the sun (bloom picks up the disc).
+      Shots: `shots/g5b_sky.png` → `shots/g5a_sky.png`, `g5b_sun.png` → `g5a_sun.png`.
 - [ ] **G6 Firing debris on lens** — muzzle flash light spill + dirt/dust kicked on screen while shooting.
 - [ ] **G7 Per-weapon camera kick** — real recoil patterns with ADS recovery, not just viewmodel shake.
 - [ ] **G8 Ambient motion** — heat shimmer on asphalt, dust motes in sun shafts, cloth/pole sway.
