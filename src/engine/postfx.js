@@ -141,8 +141,9 @@ export class PostFX {
     for (const k of Object.keys(this.u)) this.final.uniforms[k] = this.u[k];
     this.ao = null;
     if (ao > 0) {
-      this.ao = new AOPass(camera, size.x, size.y, aoScale, { radius: 0.75, distanceExponent: 1.6, thickness: 1.0, distanceFallOff: 1.0, scale: 1.25, samples: aoSamples, screenSpaceRadius: false }, { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: aoSamples });
-      this.ao.blendIntensity = 0.85;
+      // contact occlusion: a wider, stronger pool under crates/cars and into wall corners
+      this.ao = new AOPass(camera, size.x, size.y, aoScale, { radius: 1.0, distanceExponent: 1.5, thickness: 1.15, distanceFallOff: 1.0, scale: 1.5, samples: aoSamples, screenSpaceRadius: false }, { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: aoSamples });
+      this.ao.blendIntensity = 1.0;
     }
     this.composer.addPass(this.worldPass);
     if (this.ao) this.composer.addPass(this.ao);

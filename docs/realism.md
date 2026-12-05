@@ -17,7 +17,9 @@ the reference sheets in `image-search/`.
       road 3.6 m (was 5), sand 4.5 m (was 6); normals raised (plaster 5, concrete 6, brick 8.5,
       asphalt 5, sand 5.5, paving 6.5); shader adds blotch stains + darker base grime; sand gets
       wind ripples. Shots: `shots/g1_re.png` → `shots/g2_after.png`.
-- [ ] **G3 Contact occlusion** — GTAO radius/intensity tuning for corners, under crates and cars.
+- [x] **G3 Contact occlusion** — GTAO radius 0.75→1.0 m, scale 1.25→1.5, thickness 1.15,
+      blend 0.85→1.0: contact pools under cones/trucks/crates and into wall corners.
+      Shots: `shots/g3_before_b.png` → `shots/g3_after_b.png`.
 - [ ] **G4 Road wear** — tire tracks, oil stains, cracks and patches as decals on the asphalt.
 - [ ] **G5 Sky & sun** — richer cloud layer, sun glare/veiling when looking toward the sun.
 - [ ] **G6 Firing debris on lens** — muzzle flash light spill + dirt/dust kicked on screen while shooting.
