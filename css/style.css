@@ -1,7 +1,7 @@
 :root { --amber: #e8b23a; --blue: #58a6ff; --red: #ff4b3a; --ink: #0d0f11; --panel: rgba(13, 15, 17, 0.72); --line: rgba(255, 255, 255, 0.14); }
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 body { font-family: 'Bahnschrift', 'DIN Condensed', 'Roboto Condensed', 'Arial Narrow', 'Segoe UI', system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
-#game { display: block; width: 100vw; height: 100vh; }
+#game { display: block; width: 100vw; height: 100vh; height: 100dvh; } /* dvh: follows the real phone viewport as the URL bar hides */
 #ui { position: fixed; inset: 0; pointer-events: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 

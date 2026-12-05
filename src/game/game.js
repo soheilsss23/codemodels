@@ -70,6 +70,7 @@ export class Game {
           this.audio.init();
           this.startMatch(loadout, difficulty);
           this.input.lock();
+          this._fullscreen();
         },
         resume: () => {
           this.input.lock();
@@ -175,6 +176,26 @@ export class Game {
     this.hud.show(true);
     this.menu.hide();
     this.touch?.setVisible(true);
+  }
+
+  /** Mobile: the deploy tap is a real user gesture — grab landscape fullscreen (best effort). */
+  _fullscreen() {
+    if (!this.touch || !this.touch.active) return;
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+    try {
+      const p = req.call(el, { navigationUI: 'hide' });
+      if (p && p.catch) p.catch(() => {});
+    } catch {
+      /* not allowed here */
+    }
+    try {
+      const o = screen.orientation;
+      if (o && o.lock) o.lock('landscape').catch(() => {});
+    } catch {
+      /* unsupported */
+    }
   }
 
   pause() {
