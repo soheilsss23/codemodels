@@ -394,6 +394,47 @@ export function buildLevel(scene, mats) {
     far(Math.cos(a) * 104, Math.sin(a) * 104, sky.range(14, 22), sky.range(14, 22), sky.range(16, 30));
   }
 
+  // ---------------------------------------------------------------- E1 street clutter pass 1
+  // Seeded props hugging walls and kerbs. Lanes, crossings and the middle of every walkway
+  // stay clear so bots keep their paths; everything here sits at the wall side or half on the kerb.
+  {
+    const C = new RNG(9911);
+    const WY = 0.12; // sidewalk top
+    const tb = () => T.barrels[C.int(0, T.barrels.length - 1)];
+    const spots = [
+      // main avenue, west walk (wall fronts)
+      [-6.05, -16, WY, 0, 'pallet'], [-6.05, -26, WY, 0, 'tires'], [-6.05, -38, WY, 0, 'trash'],
+      [-6.05, -42, WY, 0, 'barrel'], [-6.05, 18, WY, H, 'sandbags'], [-6.05, 23, WY, 0, 'tires'],
+      [-6.05, 31, WY, 0, 'pallet'], [-6.05, 40, WY, 0, 'barrel'],
+      // main avenue, east walk
+      [6.05, -17, WY, H, 'dumpster'], [6.05, -24, WY, 0, 'barrel2'], [6.05, -39, WY, 0, 'tires'],
+      [6.05, -43, WY, 0, 'pallet'], [6.05, 20, WY, H, 'sandbags'], [6.05, 26, WY, 0, 'trash'],
+      [6.05, 34, WY, 0, 'barrel'], [6.05, 42, WY, 0, 'tires'],
+      // west road, building strip just off the kerb (ground level)
+      [-18, -5.7, 0, 0, 'dumpster'], [-32, -5.7, 0, 0, 'tires'], [-46, -5.7, 0, 0, 'trash'],
+      [-16, 5.7, 0, 0, 'pallet'], [-28, 5.7, 0, 0, 'barrel'], [-44, 5.7, 0, 0, 'sandbags'],
+      // east road walks
+      [17, -4.25, WY, 0, 'pallet'], [27, -4.25, WY, 0, 'tires'], [37, -4.25, WY, 0, 'trash'],
+      [47, -4.25, WY, 0, 'barrel'], [19, 4.25, WY, 0, 'sandbags'], [29, 4.25, WY, 0, 'dumpster'],
+      [41, 4.25, WY, 0, 'pallet'], [51, 4.25, WY, 0, 'tires'],
+      // kerbside accents on the asphalt (cones have no collider)
+      [-4.05, -30, 0, 0, 'cone'], [4.05, 44, 0, 0, 'tires'], [-4.05, 36, 0, 0, 'cone'],
+    ];
+    for (const [x, z, y, ry0, kind] of spots) {
+      const ry = ry0 + C.range(-0.1, 0.1);
+      if (kind === 'pallet') P.pallet(k, x, z, ry, y);
+      else if (kind === 'tires') P.tires(k, x, z, C.int(2, 4), y);
+      else if (kind === 'trash') P.trashBags(k, x, z, C.int(2, 4), y);
+      else if (kind === 'sandbags') P.sandbags(k, x, z, ry, C.range(2.2, 3.0), C.int(3, 4), y);
+      else if (kind === 'dumpster') P.dumpster(k, x, z, ry, C.chance(0.5) ? lin(0x3f5a44) : lin(0x6a4a36), y);
+      else if (kind === 'barrel') P.barrel(k, x, z, tb(), y);
+      else if (kind === 'barrel2') {
+        P.barrel(k, x, z, tb(), y);
+        P.barrel(k, x + 0.6, z + 0.45, tb(), y);
+      } else if (kind === 'cone') P.cone(k, x, z, y);
+    }
+  }
+
   const group = k.build(scene);
   const nav = new NavGrid(world, BOUNDS, 0.5, 0.38);
 

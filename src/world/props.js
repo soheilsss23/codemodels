@@ -78,7 +78,7 @@ export function barrier(k, x, z, ry = 0) {
   k.col(x - hx, 0, z - hz, x + hx, 0.82, z + hz, 'concrete');
 }
 
-export function sandbags(k, x, z, ry = 0, len = 2.6, rows = 4) {
+export function sandbags(k, x, z, ry = 0, len = 2.6, rows = 4, y = 0) {
   const g = k.g('burlap');
   const rng = k.rng;
   const n = Math.floor(len / 0.52);
@@ -89,12 +89,12 @@ export function sandbags(k, x, z, ry = 0, len = 2.6, rows = 4) {
       const lz = rng.range(-0.03, 0.03);
       const [wx, wz] = rot(x, z, lx, lz, ry);
       const t = rng.range(0.85, 1.1);
-      g.sphere(wx, 0.11 + r * 0.185, wz, 0.29, 0.115, 0.17, { color: [t, t * 0.97, t * 0.9], detail: 1, uvScale: 2 });
+      g.sphere(wx, y + 0.11 + r * 0.185, wz, 0.29, 0.115, 0.17, { color: [t, t * 0.97, t * 0.9], detail: 1, uvScale: 2 });
     }
   }
   const hx = half(len / 2, 0.2, ry);
   const hz = half(0.2, len / 2, ry);
-  k.col(x - hx, 0, z - hz, x + hx, rows * 0.185 + 0.03, z + hz, 'fabric');
+  k.col(x - hx, y, z - hz, x + hx, y + rows * 0.185 + 0.03, z + hz, 'fabric');
 }
 
 export function container(k, x, z, ry = 0, tint = TINT.containers[0], y = 0) {
@@ -378,22 +378,22 @@ export function grass(k, x, z, s = 0.8) {
   }
 }
 
-export function dumpster(k, x, z, ry = 0, tint = lin(0x3f5a44)) {
+export function dumpster(k, x, z, ry = 0, tint = lin(0x3f5a44), y = 0) {
   const P = k.g('paint');
-  P.frustum(x, 0.1, z, 1.9, 1.05, 2.0, 1.2, 1.1, { color: tint, ry, tile: 2 });
-  k.g('dark').rbox(x, 1.25, z, 2.06, 0.08, 1.26, { color: PAL.dark, ry, rx: 0.08 });
+  P.frustum(x, y + 0.1, z, 1.9, 1.05, 2.0, 1.2, 1.1, { color: tint, ry, tile: 2 });
+  k.g('dark').rbox(x, y + 1.25, z, 2.06, 0.08, 1.26, { color: PAL.dark, ry, rx: 0.08 });
   const hx = half(1.0, 0.6, ry);
   const hz = half(0.6, 1.0, ry);
-  k.col(x - hx, 0, z - hz, x + hx, 1.3, z + hz, 'metal');
+  k.col(x - hx, y, z - hz, x + hx, y + 1.3, z + hz, 'metal');
 }
 
-export function tires(k, x, z, n = 3) {
+export function tires(k, x, z, n = 3, y = 0) {
   const D = k.g('dark');
   const rng = k.rng;
   for (let i = 0; i < n; i++) {
-    D.cyl(x + rng.range(-0.04, 0.04), 0.11 + i * 0.22, z + rng.range(-0.04, 0.04), 0.36, 0.36, 0.22, { color: RUBBER, seg: 12 });
+    D.cyl(x + rng.range(-0.04, 0.04), y + 0.11 + i * 0.22, z + rng.range(-0.04, 0.04), 0.36, 0.36, 0.22, { color: RUBBER, seg: 12 });
   }
-  k.col(x - 0.34, 0, z - 0.34, x + 0.34, n * 0.22, z + 0.34, 'fabric');
+  k.col(x - 0.34, y, z - 0.34, x + 0.34, y + n * 0.22, z + 0.34, 'fabric');
 }
 
 /** Concrete pipe lying on the ground. alongX: pipe axis along x. */
@@ -412,16 +412,16 @@ export function pipe(k, x, z, alongX = true, len = 2.4, r = 0.6) {
   k.col(x - hx, 0, z - hz, x + hx, r * 2, z + hz, 'concrete');
 }
 
-export function pallet(k, x, z, ry = 0) {
+export function pallet(k, x, z, ry = 0, y = 0) {
   const W = k.g('wood');
   const o = { color: lin(0xb89868), ry, tile: 1.5 };
   for (const lz of [-0.42, 0, 0.42]) {
     const [px, pz] = rot(x, z, 0, lz, ry);
-    W.rbox(px, 0.05, pz, 1.2, 0.1, 0.1, o);
+    W.rbox(px, y + 0.05, pz, 1.2, 0.1, 0.1, o);
   }
   for (let i = 0; i < 5; i++) {
     const [px, pz] = rot(x, z, -0.5 + i * 0.25, 0, ry);
-    W.rbox(px, 0.12, pz, 0.16, 0.03, 1.0, o);
+    W.rbox(px, y + 0.12, pz, 0.16, 0.03, 1.0, o);
   }
 }
 
@@ -546,25 +546,25 @@ export function wallLamp(k, f, u, v) {
 }
 
 /** Lumpy rubbish bags. */
-export function trashBags(k, x, z, n = 3) {
+export function trashBags(k, x, z, n = 3, y = 0) {
   const D = k.g('dark');
   const rng = k.rng;
   for (let i = 0; i < n; i++) {
     const a = rng.range(0, TAU);
     const d = i === 0 ? 0 : rng.range(0.3, 0.55);
     const s = rng.range(0.26, 0.36);
-    D.sphere(x + Math.cos(a) * d, s * 0.82, z + Math.sin(a) * d, s, s * 0.9, s * rng.range(0.9, 1.15), { color: i % 2 ? [0.035, 0.035, 0.04] : [0.06, 0.065, 0.06], detail: 2 });
-    D.sphere(x + Math.cos(a) * d, s * 1.62, z + Math.sin(a) * d, s * 0.28, s * 0.3, s * 0.28, { color: [0.04, 0.04, 0.045], detail: 1 });
+    D.sphere(x + Math.cos(a) * d, y + s * 0.82, z + Math.sin(a) * d, s, s * 0.9, s * rng.range(0.9, 1.15), { color: i % 2 ? [0.035, 0.035, 0.04] : [0.06, 0.065, 0.06], detail: 2 });
+    D.sphere(x + Math.cos(a) * d, y + s * 1.62, z + Math.sin(a) * d, s * 0.28, s * 0.3, s * 0.28, { color: [0.04, 0.04, 0.045], detail: 1 });
   }
-  k.col(x - 0.35, 0, z - 0.35, x + 0.35, 0.5, z + 0.35, 'fabric');
+  k.col(x - 0.35, y, z - 0.35, x + 0.35, y + 0.5, z + 0.35, 'fabric');
 }
 
 /** Traffic cone. */
-export function cone(k, x, z) {
+export function cone(k, x, z, y = 0) {
   const P = k.g('paint');
-  P.rbox(x, 0.02, z, 0.36, 0.04, 0.36, { color: lin(0x2a2a2a) });
-  P.cyl(x, 0.34, z, 0.14, 0.03, 0.6, { color: lin(0xd8581e), seg: 12 });
-  P.cyl(x, 0.3, z, 0.105, 0.08, 0.12, { color: lin(0xe8e4d8), seg: 12, caps: false });
+  P.rbox(x, y + 0.02, z, 0.36, 0.04, 0.36, { color: lin(0x2a2a2a) });
+  P.cyl(x, y + 0.34, z, 0.14, 0.03, 0.6, { color: lin(0xd8581e), seg: 12 });
+  P.cyl(x, y + 0.3, z, 0.105, 0.08, 0.12, { color: lin(0xe8e4d8), seg: 12, caps: false });
 }
 
 /** Cast-iron manhole cover flush with the road. */

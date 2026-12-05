@@ -43,7 +43,10 @@ the reference sheets in `image-search/`.
       mote boost 0.997 into sun → 0 away; wind A/B 37,666 px moved. Shot: `shots/g8_heat.png`.
 
 ## E — Environment
-- [ ] **E1 Street clutter pass 1** — seeded barrels, pallets, tires, trash, sandbag walls along streets.
+- [x] **E1 Street clutter pass 1** — seeded barrels, pallets, tires, trash, sandbag walls along streets.
+      33 seeded spots (RNG 9911) hugging walls/kerbs on all three lanes; `y` params added to
+      pallet/tires/trashBags/sandbags/dumpster/cone (default 0, existing calls unchanged).
+      Tris 213496 → 217548 (+4052), colliders 332 → 358. Shots: `shots/e1_west.png`, `e1_east.png`.
 - [ ] **E2 Building detail** — awnings, shutters, balconies, cables/poles, dishes, more signage.
 - [ ] **E3 Vegetation** — palms, dry bushes, grass tufts at sand edges (wind sway).
 - [ ] **E4 Vehicles** — more wrecks, damaged bodywork, flat tires, doors ajar.
