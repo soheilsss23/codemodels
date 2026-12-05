@@ -191,6 +191,19 @@ export function createMaterials(tex) {
         ? skyVisify(new THREE.MeshLambertMaterial({ map: P.roadPaint, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
         : skyVisify(new THREE.MeshStandardMaterial({ map: P.roadPaint, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
   );
+  // road-wear decals (stains sit on top of the asphalt; phase-locked quads centre the sprite)
+  const stainPair = (name, rough) =>
+    pair(
+      name,
+      (l) =>
+        l
+          ? skyVisify(new THREE.MeshLambertMaterial({ map: P[name], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
+          : skyVisify(new THREE.MeshStandardMaterial({ map: P[name], transparent: true, depthWrite: false, roughness: rough, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
+    );
+  stainPair('tire', 0.95);
+  stainPair('tireH', 0.95);
+  stainPair('oil', 0.45);
+  stainPair('patch', 0.92);
   // weapons / characters (no world-space shader tricks)
   // weapons: black finishes are coatings, not mirrors: part metalness keeps the shapes readable
   pair('gunMetal', plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughnessMap: S.gun.orm, metalnessMap: S.gun.orm, roughness: 1, metalness: 0.7, envMapIntensity: 1.3 }, { map: S.gun.map, color: 0xb8b8b8 }, false));

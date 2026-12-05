@@ -58,6 +58,44 @@ export function buildLevel(scene, mats) {
     for (let i = -3; i <= 3; i++) line.boxB(s * 17.2 - 1.3, 0.02, i * 0.95 - 0.25, s * 17.2 + 1.3, 0.028, i * 0.95 + 0.25, { tile: 1 });
     line.boxB(s * 19.4 - 0.17, 0.02, -3.3, s * 19.4 + 0.17, 0.028, 3.3, { tile: 1 });
   }
+  // ---------------------------------------------------------------- road wear
+  // wheel tracks along each lane (uvOff locks the sprite phase so both bands sit at 0.2 / 0.8)
+  const tire = k.g('tire');
+  const tireH = k.g('tireH');
+  const vTire = (cx, z0, z1) => {
+    const x0 = cx - 1.15;
+    const w = 2.3;
+    tire.boxB(x0, 0.0185, z0, x0 + w, 0.024, z1, { tile: w, uvOff: [-x0 / w, 0] });
+  };
+  const hTire = (cz, x0, x1) => {
+    const z0 = cz - 1.15;
+    const w = 2.3;
+    tireH.boxB(x0, 0.0185, z0, x1, 0.024, z0 + w, { tile: w, uvOff: [0, -z0 / w] });
+  };
+  vTire(-2.2, -46, -11);
+  vTire(2.2, -46, -11);
+  vTire(-2.2, 11, 46);
+  vTire(2.2, 11, 46);
+  hTire(-1.7, -54, -15);
+  hTire(1.7, -54, -15);
+  hTire(-1.7, 15, 54);
+  hTire(1.7, 15, 54);
+  // oil blobs near stops and lane centres, repair patches scattered along the asphalt
+  const oil = k.g('oil');
+  const stain = (gx, cz2, s) => {
+    const x0 = gx - s / 2;
+    const z0 = cz2 - s / 2;
+    oil.boxB(x0, 0.0205, z0, x0 + s, 0.0245, z0 + s, { tile: s, uvOff: [-x0 / s, -z0 / s] });
+  };
+  for (const [ox, oz] of [[-1.9, -14.6], [1.9, 14.3], [-2.0, 30], [2.0, -33], [-30, 1.7], [30, -1.7], [-45, -1.7], [44, 1.7], [2.0, -19.5]]) {
+    stain(ox, oz, rng.range(0.9, 1.4));
+  }
+  const patch = k.g('patch');
+  for (const [px, pz, ps] of [[-2.0, -26, 2.6], [2.1, 24, 2.2], [-34, 1.6, 2.4], [37, -1.8, 2.8], [2.0, 40, 2.0], [-47, -1.6, 2.2]]) {
+    const x0 = px - ps / 2;
+    const z0 = pz - ps / 2;
+    patch.boxB(x0, 0.0195, z0, x0 + ps, 0.024, z0 + ps, { tile: ps, uvOff: [-x0 / ps, -z0 / ps] });
+  }
 
   // ---------------------------------------------------------------- perimeter
   const pw = (x0, z0, x1, z1) => {

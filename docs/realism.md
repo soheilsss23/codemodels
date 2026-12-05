@@ -20,7 +20,9 @@ the reference sheets in `image-search/`.
 - [x] **G3 Contact occlusion** — GTAO radius 0.75→1.0 m, scale 1.25→1.5, thickness 1.15,
       blend 0.85→1.0: contact pools under cones/trucks/crates and into wall corners.
       Shots: `shots/g3_before_b.png` → `shots/g3_after_b.png`.
-- [ ] **G4 Road wear** — tire tracks, oil stains, cracks and patches as decals on the asphalt.
+- [x] **G4 Road wear** — twin wheel-track decals per lane (V/H sprites with phase-locked UVs),
+      9 oil blobs near stops, 6 irregular repair patches; plaza paving layers over them naturally.
+      Shots: `shots/g3_after_b.png` → `shots/g4_after_a.png`.
 - [ ] **G5 Sky & sun** — richer cloud layer, sun glare/veiling when looking toward the sun.
 - [ ] **G6 Firing debris on lens** — muzzle flash light spill + dirt/dust kicked on screen while shooting.
 - [ ] **G7 Per-weapon camera kick** — real recoil patterns with ADS recovery, not just viewmodel shake.

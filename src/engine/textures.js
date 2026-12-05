@@ -559,6 +559,93 @@ function spriteGrass() {
   return toTexture(c, { repeat: false });
 }
 
+/** Two wheel tracks along canvas-y (for N-S roads); the twin below draws them along canvas-x. */
+function spriteTire(vertical = true) {
+  const S = 256;
+  const c = canvas(S);
+  const g = c.getContext('2d');
+  const rng = new RNG(vertical ? 23 : 24);
+  if (!vertical) {
+    g.translate(S, 0);
+    g.rotate(Math.PI / 2);
+  }
+  for (const f of [0.2, 0.8]) {
+    const cx = f * S;
+    const half = S * 0.075;
+    const grad = g.createLinearGradient(cx - half, 0, cx + half, 0);
+    grad.addColorStop(0, 'rgba(14, 13, 12, 0)');
+    grad.addColorStop(0.3, 'rgba(14, 13, 12, 0.42)');
+    grad.addColorStop(0.5, 'rgba(14, 13, 12, 0.58)');
+    grad.addColorStop(0.7, 'rgba(14, 13, 12, 0.42)');
+    grad.addColorStop(1, 'rgba(14, 13, 12, 0)');
+    g.fillStyle = grad;
+    g.fillRect(cx - half, 0, half * 2, S);
+    // tread ticks + uneven wear
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = `rgba(14, 13, 12, ${rng.range(0.05, 0.2)})`;
+      const w = rng.range(half * 0.6, half * 1.7);
+      g.fillRect(cx - w / 2 + rng.range(-3, 3), rng.range(0, S), w, rng.range(2, 6));
+    }
+  }
+  return toTexture(c);
+}
+
+/** Dark oil blob with a faint sheen — phase-locked placement centres it on the quad. */
+function spriteOil() {
+  const S = 128;
+  const c = canvas(S);
+  const g = c.getContext('2d');
+  const rng = new RNG(31);
+  for (let i = 0; i < 46; i++) {
+    const a = rng.range(0, TAU);
+    const d = Math.pow(rng.next(), 0.65) * S * 0.3;
+    const x = S / 2 + Math.cos(a) * d;
+    const y = S / 2 + Math.sin(a) * d;
+    const r = rng.range(8, 30);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(9, 8, 8, 0.42)');
+    gr.addColorStop(1, 'rgba(9, 8, 8, 0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, S, S);
+  }
+  const sheen = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.22);
+  sheen.addColorStop(0, 'rgba(34, 40, 52, 0.3)');
+  sheen.addColorStop(1, 'rgba(34, 40, 52, 0)');
+  g.fillStyle = sheen;
+  g.fillRect(0, 0, S, S);
+  return toTexture(c);
+}
+
+/** Irregular asphalt repair patch — darker than the road with ragged edges. */
+function spritePatch() {
+  const S = 128;
+  const c = canvas(S);
+  const g = c.getContext('2d');
+  const rng = new RNG(37);
+  g.fillStyle = 'rgba(52, 50, 47, 0.62)';
+  g.beginPath();
+  const n = 26;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * TAU;
+    const r = S * (0.34 + rng.range(-0.05, 0.05));
+    const x = S / 2 + Math.cos(a) * r * 1.25;
+    const y = S / 2 + Math.sin(a) * r;
+    if (i === 0) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
+  g.closePath();
+  g.fill();
+  // a crack across the patch
+  g.strokeStyle = 'rgba(20, 19, 18, 0.5)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(S * 0.2, rng.range(S * 0.3, S * 0.7));
+  g.lineTo(S * 0.5, rng.range(S * 0.3, S * 0.7));
+  g.lineTo(S * 0.8, rng.range(S * 0.3, S * 0.7));
+  g.stroke();
+  return toTexture(c);
+}
+
 /** Worn road paint: white with transparent chips. */
 function spriteRoadPaint() {
   const S = 64;
@@ -658,6 +745,10 @@ export async function buildTextures(step, scale = 1) {
     grass: spriteGrass(),
     roadPaint: spriteRoadPaint(),
     chain: spriteChainLink(),
+    tire: spriteTire(true),
+    tireH: spriteTire(false),
+    oil: spriteOil(),
+    patch: spritePatch(),
   };
   return { surfaces, sprites };
 }
