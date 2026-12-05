@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { SKYVIS } from './skyvis.js';
 
+/** Shared wind clock — cloth and wire sway read this (game.js advances it every frame). */
+export const WIND = { uTime: { value: 0 } };
+
 /** Must run before the first material is compiled (it edits three.js' shared shader chunks). */
 export function installFog(sunDir, { density = 0.0034, falloff = 0.085 } = {}) {
   const f = (n) => n.toFixed(5);
@@ -65,12 +68,13 @@ void main(){
   vA = smoothstep(9.0, 4.0, d) * smoothstep(0.25, 1.0, d) * (0.35 + 0.65 * vis) * step(0.02, p.y);
 }`;
 const FRAG = /* glsl */ `
-uniform vec3 uColor; uniform float uOpacity;
+uniform vec3 uColor; uniform float uOpacity; uniform float uBoost;
 varying float vA;
 void main(){
   float r = length(gl_PointCoord - 0.5);
   float a = smoothstep(0.5, 0.05, r) * vA * uOpacity;
-  gl_FragColor = vec4(uColor * a, a);
+  vec3 c = uColor * (0.55 + 1.2 * uBoost); // forward scatter: motes flare when backlit by the sun
+  gl_FragColor = vec4(c * a, a);
 }`;
 
 /** A few hundred sunlit dust motes that wrap around the camera. */
@@ -95,6 +99,7 @@ export class DustMotes {
       uPx: { value: 720 },
       uColor: { value: new THREE.Color(1.5, 1.3, 1.0) },
       uOpacity: { value: 0.5 },
+      uBoost: { value: 0 },
       uSkyVis: SKYVIS.uSkyVis,
       uSkyVisXf: SKYVIS.uSkyVisXf,
     };

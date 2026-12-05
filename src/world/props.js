@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { lin, mulc, TAU } from '../engine/util.js';
 import { PAL, F_NOBULLET } from './kit.js';
 import { xform } from '../engine/geo.js';
+import { WIND } from '../engine/atmosphere.js';
 
 const RUBBER = lin(0x1c1c1c);
 const CRATE = lin(0xead6ac);
@@ -293,9 +294,10 @@ export function powerPole(k, x, z, ry = 0) {
   return { x, z, ry };
 }
 
-/** Sagging power lines between consecutive poles. */
+/** Sagging power lines between consecutive poles — they ripple in the wind now. */
 export function wires(k, poles) {
   const pts = [];
+  const wind = [];
   const SEG = 8;
   for (let i = 0; i < poles.length - 1; i++) {
     const a = poles[i];
@@ -310,12 +312,26 @@ export function wires(k, poles) {
         const t1 = (s + 1) / SEG;
         const sag = (t) => 8.12 - 1.5 * 4 * t * (1 - t);
         pts.push(ax + (bx - ax) * t0, sag(t0), az + (bz - az) * t0, ax + (bx - ax) * t1, sag(t1), az + (bz - az) * t1);
+        wind.push(4 * t0 * (1 - t0), 4 * t1 * (1 - t1)); // 0 at the pole, 1 at mid-span
       }
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  k.extras.push(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x0c0c0c })));
+  g.setAttribute('aWind', new THREE.Float32BufferAttribute(wind, 1));
+  const m = new THREE.LineBasicMaterial({ color: 0x0c0c0c });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWindTime = WIND.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aWind;\nuniform float uWindTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+float wPh = uWindTime * 1.9 + position.x * 0.5 + position.z * 0.42;
+transformed.x += sin(wPh) * 0.16 * aWind;
+transformed.z += cos(wPh * 0.9 + 2.0) * 0.12 * aWind;
+transformed.y += sin(wPh * 1.3 + 1.0) * 0.05 * aWind;`);
+  };
+  m.customProgramCacheKey = () => 'wirewind';
+  k.extras.push(new THREE.LineSegments(g, m));
 }
 
 export function palm(k, x, z, h = 6.5) {

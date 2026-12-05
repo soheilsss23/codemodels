@@ -36,7 +36,11 @@ the reference sheets in `image-search/`.
       shot/sniper mostly vertical), burst index resets after a 0.28 s pause, viewmodel roll/yaw
       follow the drift, recovery snaps back ~1.9× faster while ADS. Probe: 8/8 large-drift signs
       matched, idx reset to 0, ADS residual 0.00145 vs hip 0.00249 after 0.5 s.
-- [ ] **G8 Ambient motion** — heat shimmer on asphalt, dust motes in sun shafts, cloth/pole sway.
+- [x] **G8 Ambient motion** — heat shimmer on asphalt (uHeat mirage band, low+level camera only),
+      dust motes flare when looking into the sun (forward-scatter boost), cloth/pole sway via a
+      shared WIND clock (stall/shop awnings flutter with height-gated lift, power-line wires ripple
+      with a mid-span aWind attribute). Probes: heat 0.785 low/level → 0 high/pitched;
+      mote boost 0.997 into sun → 0 away; wind A/B 37,666 px moved. Shot: `shots/g8_heat.png`.
 
 ## E — Environment
 - [ ] **E1 Street clutter pass 1** — seeded barrels, pallets, tires, trash, sandbag walls along streets.

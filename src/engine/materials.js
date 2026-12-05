@@ -5,6 +5,7 @@
 // software renderers and very weak GPUs; setLite() swaps a whole scene between the two sets.
 import * as THREE from 'three';
 import { skyVisify } from './skyvis.js';
+import { WIND } from './atmosphere.js';
 
 const NOISE = /* glsl */ `
 uniform sampler2D uNoiseTex;
@@ -114,6 +115,27 @@ function patchWorld(m, grime, wet, lite) {
   return m;
 }
 
+/** Chain a wind-sway vertex wobble onto a lit material (awnings, canopies). Ground-level
+ *  objects stay put — the lift factor fades in with height above the ground. */
+function windify(m) {
+  const prev = m.onBeforeCompile;
+  const prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(m, sh, r);
+    sh.uniforms.uWindTime = WIND.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+float wLift = smoothstep(0.4, 2.2, (modelMatrix * vec4(transformed, 1.0)).y);
+float wPh = uWindTime * 1.7 + transformed.x * 1.9 + transformed.z * 1.6;
+transformed.x += sin(wPh) * 0.035 * wLift;
+transformed.z += cos(wPh * 0.83 + 1.3) * 0.03 * wLift;
+transformed.y += sin(wPh * 1.55) * 0.012 * wLift;`);
+  };
+  m.customProgramCacheKey = () => prevKey + '|wind';
+  return m;
+}
+
 export function worldMaterial(tex, o = {}, lite = false) {
   const grime = o.grime !== false;
   const wet = !!o.wet;
@@ -177,7 +199,7 @@ export function createMaterials(tex) {
   pair('paint', std(S.paint));
   pair('wood', std(S.wood));
   pair('burlap', std(S.burlap, { grime: false }));
-  pair('fabric', std(S.fabric, { grime: false, side: THREE.DoubleSide }));
+  pair('fabric', (l) => windify(std(S.fabric, { grime: false, side: THREE.DoubleSide })(l)));
   pair('camo', std(S.camo, { grime: false }));
   pair('glass', plain({ color: 0x46586a, roughness: 0.07, metalness: 1, envMapIntensity: 1.3 }, { color: 0x8ea2b4 }));
   pair('dark', plain({ color: 0xffffff, roughness: 0.55, metalness: 0.55 }, { color: 0xcfcfcf }));

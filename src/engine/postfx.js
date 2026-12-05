@@ -68,10 +68,11 @@ const FinalShader = {
     uAds: { value: 0 },
     uChroma: { value: 0.004 },
     uDirt: { value: 0 },
+    uHeat: { value: 0 },
   },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uTime, uExposure, uVignette, uGrain, uDamage, uDesat, uFlash, uAds, uChroma, uDirt;
+    uniform sampler2D tDiffuse; uniform float uTime, uExposure, uVignette, uGrain, uDamage, uDesat, uFlash, uAds, uChroma, uDirt, uHeat;
     varying vec2 vUv;
     vec3 rrtOdt(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
     vec3 aces(vec3 c){
@@ -84,7 +85,15 @@ const FinalShader = {
       vec2 c = vUv - 0.5;
       float r2 = dot(c, c);
       vec2 off = c * r2 * uChroma;
-      vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      vec2 uv2 = vUv;
+      if (uHeat > 0.001) {
+        // mirage: hot air over the asphalt bends the light in slow, rising waves
+        float band = smoothstep(0.6, 0.4, vUv.y) * smoothstep(0.04, 0.18, vUv.y);
+        float wob = sin(vUv.x * 62.0 + uTime * 5.2) * sin(vUv.y * 90.0 - uTime * 7.4);
+        float wob2 = sin(vUv.x * 41.0 - uTime * 4.1 + 2.0);
+        uv2 += vec2(wob * 0.0013, wob2 * 0.0009) * band * uHeat;
+      }
+      vec3 col = vec3(texture2D(tDiffuse, uv2 + off).r, texture2D(tDiffuse, uv2).g, texture2D(tDiffuse, uv2 - off).b);
       col *= uExposure;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(col, col * vec3(1.035, 1.0, 0.965), smoothstep(0.2, 1.2, l));
@@ -136,6 +145,7 @@ export class PostFX {
       uAds: { value: 0 },
       uChroma: { value: 0.004 },
       uDirt: { value: 0 },
+      uHeat: { value: 0 },
     };
     renderer.shadowMap.autoUpdate = false;
     if (lite) {

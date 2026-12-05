@@ -16,7 +16,7 @@ import { Governor } from '../engine/governor.js';
 import { setLite } from '../engine/materials.js';
 import { clamp, damp } from '../engine/util.js';
 import { QUALITY, LADDER } from '../config.js';
-import { DustMotes } from '../engine/atmosphere.js';
+import { DustMotes, WIND } from '../engine/atmosphere.js';
 
 export class Game {
   constructor(o) {
@@ -339,9 +339,20 @@ export class Game {
     }
     this.sky.update(this.time, cam);
     this.dust.update(this.time, cam, this.renderer.domElement.height);
+    WIND.uTime.value = this.time;
+    // heat shimmer: alive only low over the ground and looking level across it
+    const heatK = clamp(1 - (cam.position.y - 1.2) / 2.5, 0, 1) * clamp(1 - Math.abs(cam.rotation.x) / 0.4, 0, 1);
+    // dust motes flare when you look into the sun (forward scattering)
+    const cp = Math.cos(cam.rotation.x);
+    const mfx = -Math.sin(cam.rotation.y) * cp;
+    const mfy = Math.sin(cam.rotation.x);
+    const mfz = -Math.cos(cam.rotation.y) * cp;
+    const sd = this.sky.sunDir;
+    this.dust.uniforms.uBoost.value = Math.max(0, mfx * sd.x + mfy * sd.y + mfz * sd.z);
     // screen feedback
     const playing = this.state === 'playing';
     const u = this.fx.u;
+    u.uHeat.value = damp(u.uHeat.value, heatK, 2, dt);
     const hpK = playing && p.alive ? 1 - p.health / 100 : 0;
     const pulse = playing && p.alive ? Math.max(0, 1 - (this.time - p.lastHurt) / 0.4) * 0.45 : 0;
     u.uDamage.value = clamp(hpK * 0.9 + pulse, 0, 1);
