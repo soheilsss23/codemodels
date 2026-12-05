@@ -47,7 +47,11 @@ the reference sheets in `image-search/`.
       33 seeded spots (RNG 9911) hugging walls/kerbs on all three lanes; `y` params added to
       pallet/tires/trashBags/sandbags/dumpster/cone (default 0, existing calls unchanged).
       Tris 213496 → 217548 (+4052), colliders 332 → 358. Shots: `shots/e1_west.png`, `e1_east.png`.
-- [ ] **E2 Building detail** — awnings, shutters, balconies, cables/poles, dishes, more signage.
+- [x] **E2 Building detail** — awnings/shutters/balconies/dishes already lived in kit.building;
+      added the missing half: projecting **blade signs** at shop edges (55% of storefronts, double-
+      sided, 5 landed), **8 catenary street cables** strung across the avenues/alleys (shared
+      wind-rippled wireMat), and the **east road finally gets poles + wires** (3 poles).
+      Colliders 358 → 361. Shots: `shots/e2_avenue.png`, `e2_eastroad.png`.
 - [ ] **E3 Vegetation** — palms, dry bushes, grass tufts at sand edges (wind sway).
 - [ ] **E4 Vehicles** — more wrecks, damaged bodywork, flat tires, doors ajar.
 - [ ] **E5 Doorways & interiors** — recessed doors, dark interior planes behind windows.

@@ -294,6 +294,47 @@ export function powerPole(k, x, z, ry = 0) {
   return { x, z, ry };
 }
 
+/** Shared line material for every cable in the level — ripples in the wind. */
+function wireMat() {
+  const m = new THREE.LineBasicMaterial({ color: 0x0c0c0c });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWindTime = WIND.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aWind;\nuniform float uWindTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+float wPh = uWindTime * 1.9 + position.x * 0.5 + position.z * 0.42;
+transformed.x += sin(wPh) * 0.16 * aWind;
+transformed.z += cos(wPh * 0.9 + 2.0) * 0.12 * aWind;
+transformed.y += sin(wPh * 1.3 + 1.0) * 0.05 * aWind;`);
+  };
+  m.customProgramCacheKey = () => 'wirewind';
+  return m;
+}
+
+/** A catenary cable strung between two arbitrary points (street spans). */
+export function spanCable(k, ax, ay, az, bx, by, bz, sag = 1.4) {
+  const pts = [];
+  const wind = [];
+  const SEG = 12;
+  const at = (t) => ({
+    x: ax + (bx - ax) * t,
+    y: ay + (by - ay) * t - sag * 4 * t * (1 - t),
+    z: az + (bz - az) * t,
+  });
+  for (let s = 0; s < SEG; s++) {
+    const t0 = s / SEG;
+    const t1 = (s + 1) / SEG;
+    const p0 = at(t0);
+    const p1 = at(t1);
+    pts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+    wind.push(4 * t0 * (1 - t0), 4 * t1 * (1 - t1));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  g.setAttribute('aWind', new THREE.Float32BufferAttribute(wind, 1));
+  k.extras.push(new THREE.LineSegments(g, wireMat()));
+}
+
 /** Sagging power lines between consecutive poles — they ripple in the wind now. */
 export function wires(k, poles) {
   const pts = [];
@@ -319,19 +360,7 @@ export function wires(k, poles) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   g.setAttribute('aWind', new THREE.Float32BufferAttribute(wind, 1));
-  const m = new THREE.LineBasicMaterial({ color: 0x0c0c0c });
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWindTime = WIND.uTime;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aWind;\nuniform float uWindTime;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-float wPh = uWindTime * 1.9 + position.x * 0.5 + position.z * 0.42;
-transformed.x += sin(wPh) * 0.16 * aWind;
-transformed.z += cos(wPh * 0.9 + 2.0) * 0.12 * aWind;
-transformed.y += sin(wPh * 1.3 + 1.0) * 0.05 * aWind;`);
-  };
-  m.customProgramCacheKey = () => 'wirewind';
-  k.extras.push(new THREE.LineSegments(g, m));
+  k.extras.push(new THREE.LineSegments(g, wireMat()));
 }
 
 export function palm(k, x, z, h = 6.5) {

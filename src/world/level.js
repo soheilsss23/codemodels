@@ -435,6 +435,21 @@ export function buildLevel(scene, mats) {
     }
   }
 
+  // ---------------------------------------------------------------- E2 building detail
+  // Cables strung across the streets + the east road finally gets poles and wires.
+  {
+    P.spanCable(k, -6.5, 7.5, -20, 6.5, 7, -20, 1.3);
+    P.spanCable(k, -8, 6.5, -36, 6.5, 8, -36, 1.5);
+    P.spanCable(k, -6.5, 7, 20, 6.5, 7.5, 20, 1.3);
+    P.spanCable(k, -8, 5.5, 38, 6.5, 6, 38, 1.4);
+    P.spanCable(k, -45, 7, -8, -45, 6.5, 8, 1.2);
+    P.spanCable(k, -26, 7, -13, -26, 7, 13, 1.8);
+    P.spanCable(k, 20, 7, -13, 20, 7.5, 13, 1.8);
+    P.spanCable(k, 44, 6, -36, 44, 7, 34, 2.6);
+    const ep = [P.powerPole(k, 22, -4.6, H), P.powerPole(k, 40, -4.6, H), P.powerPole(k, 52, -4.6, H)];
+    P.wires(k, ep);
+  }
+
   const group = k.build(scene);
   const nav = new NavGrid(world, BOUNDS, 0.5, 0.38);
 

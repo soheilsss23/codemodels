@@ -319,6 +319,11 @@ export class Kit {
     const s = dd.sign || this.rng.pick(SIGNS);
     this.sign(f, (op.u0 + op.u1) / 2, op.v1 + 0.6, op.u1 - op.u0 + 0.4, 0.72, s[0], s[1], s[2]);
     this.awning(f, op.u0 - 0.25, op.u1 + 0.25, op.v1 + 0.2, dd.awning || this.rng.pick(AWNINGS));
+    // projecting blade sign at the shop edge (half the storefronts get one)
+    if (this.rng.chance(0.55)) {
+      const side = op.u1 + 0.52 <= f.L - 0.1 ? op.u1 + 0.52 : op.u0 - 0.52;
+      if (side >= 0.1) this.bladeSign(f, side, op.v1 + 0.5, 0.6, 0.88, s[0], s[1], s[2]);
+    }
   }
 
   /** Slanted cloth canopy above a door / shop. */
@@ -331,6 +336,38 @@ export class Kit {
       g.box(f.ox + um, v + 0.18, f.oz + f.sign * out, u1 - u0, 0.04, 1.7, { color, tile: 0.5, rx: f.sign * tilt, ao: 1 });
     } else {
       g.box(f.ox + f.sign * out, v + 0.18, f.oz + um, 1.7, 0.04, u1 - u0, { color, tile: 0.5, rz: -f.sign * tilt, ao: 1 });
+    }
+  }
+
+  /** Projecting blade sign hung perpendicular to the wall — readable from both directions. */
+  bladeSign(f, u, v, proj, h, text, bg, fg) {
+    const tex = makeSign(text, bg, fg);
+    const nx = f.dir === 'x' ? 0 : f.sign;
+    const nz = f.dir === 'x' ? f.sign : 0;
+    const wx = f.dir === 'x' ? f.ox + u : f.ox;
+    const wz = f.dir === 'x' ? f.oz : f.oz + u;
+    const cx = wx + nx * (proj / 2 + 0.05);
+    const cz = wz + nz * (proj / 2 + 0.05);
+    const yaw = f.dir === 'x' ? Math.PI / 2 : 0;
+    for (const s of [0, 1]) {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(proj, h),
+        skyVisify(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, metalness: 0 }))
+      );
+      mesh.position.set(cx, v, cz);
+      mesh.rotation.y = yaw + s * Math.PI;
+      mesh.receiveShadow = true;
+      this.extras.push(mesh);
+    }
+    // top and bottom rails double as the brackets back to the wall
+    const fr = this.g('dark');
+    const o = { color: PAL.dark, tile: 1, ao: 1 };
+    if (f.dir === 'x') {
+      fr.box(wx, v + h / 2 + 0.03, cz, 0.06, 0.06, proj + 0.12, o);
+      fr.box(wx, v - h / 2 - 0.03, cz, 0.06, 0.06, proj + 0.12, o);
+    } else {
+      fr.box(cx, v + h / 2 + 0.03, wz, proj + 0.12, 0.06, 0.06, o);
+      fr.box(cx, v - h / 2 - 0.03, wz, proj + 0.12, 0.06, 0.06, o);
     }
   }
 
