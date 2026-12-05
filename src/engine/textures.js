@@ -85,7 +85,7 @@ function bake(N, shade, normalStrength = 8, withOrm = true) {
 const RECIPES = {
   plaster: {
     size: 512,
-    normal: 3.2,
+    normal: 5.0,
     shade(u, v, p) {
       const n1 = fbm(u, v, 4, 5, 11);
       const n2 = fbm(u, v, 24, 4, 12);
@@ -104,7 +104,7 @@ const RECIPES = {
   },
   concrete: {
     size: 512,
-    normal: 4,
+    normal: 6,
     shade(u, v, p) {
       const n1 = fbm(u, v, 4, 5, 21);
       const n2 = fbm(u, v, 20, 4, 22);
@@ -123,7 +123,7 @@ const RECIPES = {
   },
   brick: {
     size: 512,
-    normal: 7,
+    normal: 8.5,
     shade(u, v, p) {
       const rows = 20;
       const cols = 8;
@@ -149,7 +149,7 @@ const RECIPES = {
   },
   asphalt: {
     size: 512,
-    normal: 3.2,
+    normal: 5,
     shade(u, v, p) {
       const n1 = fbm(u, v, 4, 5, 41);
       const n2 = fbm(u, v, 96, 2, 42);
@@ -167,26 +167,28 @@ const RECIPES = {
   },
   sand: {
     size: 512,
-    normal: 3.5,
+    normal: 5.5,
     shade(u, v, p) {
       const n1 = fbm(u, v, 3, 6, 51);
       const n2 = fbm(u, v, 18, 4, 52);
       const n3 = fbm(u, v, 160, 2, 53);
       const w = worley(u, v, 48, 54);
       const peb = smoothstep(0.2, 0.06, w.f1) * (w.id > 0.72 ? 1 : 0);
+      // wind ripples: low waves warped by the dune noise, ~0.35 m apart at a 4.5 m tile
+      const rip = Math.sin((v * 14 + n1 * 4.5) * TAU) * 0.5 + 0.5;
       const t = saturate(n1 * 1.3 - 0.15);
-      const d = (n2 - 0.5) * 30 + (n3 - 0.5) * 12;
+      const d = (n2 - 0.5) * 30 + (n3 - 0.5) * 12 + (rip - 0.5) * 9;
       p.r = lerp(lerp(170, 204, t) + d, 128 + w.id * 50, peb);
       p.g = lerp(lerp(144, 178, t) + d, 122 + w.id * 46, peb);
       p.b = lerp(lerp(106, 136, t) + d, 112 + w.id * 40, peb);
-      p.h = 0.45 + (n1 - 0.5) * 0.25 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.2 + peb * 0.4;
+      p.h = 0.45 + (n1 - 0.5) * 0.25 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.2 + (rip - 0.5) * 0.16 + peb * 0.4;
       p.rough = 0.96;
       p.metal = 0;
     },
   },
   paving: {
     size: 512,
-    normal: 4.5,
+    normal: 6.5,
     shade(u, v, p) {
       const G = 6;
       const sx = Math.floor(u * G);

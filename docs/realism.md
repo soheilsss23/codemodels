@@ -12,8 +12,11 @@ the reference sheets in `image-search/`.
 - [x] **G1 Lighting ratio + filmic grade** — sun key 5.0 / hemi fill 0.45 / env 0.62 (deep shadow
       sides), exposure 1.12, subtler warm highlights, neutral saturation, tighter shadow contact.
       Before/after: `shots/g0_re.png` → `shots/g1_re.png`.
-- [ ] **G2 Surface detail** — per-surface normal-map strength + tiling scale (walls, road, sand);
-      grunge/stain decals so big walls stop reading flat.
+- [x] **G2 Surface detail** — per-surface normal-map strength + tiling scale (walls, road, sand);
+      grunge/stain decals so big walls stop reading flat. Walls now tile at 2.4 m (was 4 m),
+      road 3.6 m (was 5), sand 4.5 m (was 6); normals raised (plaster 5, concrete 6, brick 8.5,
+      asphalt 5, sand 5.5, paving 6.5); shader adds blotch stains + darker base grime; sand gets
+      wind ripples. Shots: `shots/g1_re.png` → `shots/g2_after.png`.
 - [ ] **G3 Contact occlusion** — GTAO radius/intensity tuning for corners, under crates and cars.
 - [ ] **G4 Road wear** — tire tracks, oil stains, cracks and patches as decals on the asphalt.
 - [ ] **G5 Sky & sun** — richer cloud layer, sun glare/veiling when looking toward the sun.

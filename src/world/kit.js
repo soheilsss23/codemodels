@@ -198,7 +198,7 @@ export class Kit {
       us.add(Math.min(f.L, Math.max(0, op.u1)));
     }
     const U = [...us].sort((a, b) => a - b);
-    const opt = { color: tint, tile: o.tile || 4, ao: o.ao === undefined ? 0.78 : o.ao };
+    const opt = { color: tint, tile: o.tile || 2.4, ao: o.ao === undefined ? 0.78 : o.ao };
     const emit = (ua, ub, va, vb) => {
       if (ub - ua < 1e-3 || vb - va < 1e-3) return;
       wbox(g, f, ua, ub, va, vb, d0, d0 + T, { ...opt, noBottom: va <= 0.001 });
@@ -393,7 +393,7 @@ export class Kit {
           ops.push({ u0: u - 0.58, u1: u + 0.58, v0, v1: v0 + 1.4, kind: 'window' });
         }
       }
-      this.wall(mat, tint, f, h, 0.28, lod ? [] : ops, { tile: o.tile || 4 });
+      this.wall(mat, tint, f, h, 0.28, lod ? [] : ops, { tile: o.tile || 2.4 });
       if (lod) {
         for (const op of ops) {
           if (op.kind === 'window') wbox(this.g('glass'), f, op.u0, op.u1, op.v0, op.v1, -0.03, 0, { color: [0.8, 0.85, 0.9] });
@@ -536,7 +536,7 @@ export class Kit {
       const ops = doors
         .filter((dd) => dd.face === f.name)
         .map((dd) => ({ u0: dd.at - dd.w / 2, u1: dd.at + dd.w / 2, v0: 0, v1: dd.h, kind: 'gap' }));
-      this.wall(mat, tint, f, h, T, ops, { collide: true, tile: o.tile || 4, surf: SURF[mat] });
+      this.wall(mat, tint, f, h, T, ops, { collide: true, tile: o.tile || 2.4, surf: SURF[mat] });
       const gops = ops.map((p) => ({ u0: p.u0 - 0.08, u1: p.u1 + 0.08, v0: 0, v1: 1.0 }));
       this.wall('concrete', mulc(tint, 0.6), f, 1.0, 0.08, gops, { d0: -0.08, tile: 3, ao: 0.7 });
       // steel door frame

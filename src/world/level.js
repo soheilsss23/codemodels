@@ -17,11 +17,11 @@ export function buildLevel(scene, mats) {
   const T = P.TINT;
 
   // ---------------------------------------------------------------- ground
-  k.g('sand').boxB(-320, -1, -320, 320, 0, 320, { tile: 6 });
+  k.g('sand').boxB(-320, -1, -320, 320, 0, 320, { tile: 4.5 });
   world.addBox(-320, -3, -320, 320, 0, 320, 'sand');
   const roadRects = [];
   const road = (x0, z0, x1, z1) => {
-    k.g('asphalt').boxB(x0, -0.1, z0, x1, 0.02, z1, { tile: 5 });
+    k.g('asphalt').boxB(x0, -0.1, z0, x1, 0.02, z1, { tile: 3.6 });
     roadRects.push([x0, z0, x1, z1]);
   };
   road(-4.5, -46, 4.5, 46);

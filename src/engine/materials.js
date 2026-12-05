@@ -18,7 +18,10 @@ const STREAKS = /* glsl */ `
 { float wall = 1.0 - smoothstep(0.3, 0.7, abs(vWNrm.y));
   vec4 sn = WNOISE(vWPos * vec3(2.3, 0.16, 2.3));
   float streak = smoothstep(0.5, 0.8, sn.r * 0.65 + sn.b * 0.35) * wall * smoothstep(0.4, 1.6, vWPos.y) * smoothstep(12.0, 4.0, vWPos.y);
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.56, 0.52), streak * 0.8); }
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.58, 0.54, 0.5), streak * 0.9);
+  vec4 bn = WNOISE(vWPos * vec3(0.3, 0.5, 0.3) + 9.1);
+  float blotch = smoothstep(0.56, 0.86, bn.r * 0.6 + bn.g * 0.4) * wall;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.76, 0.74, 0.7), blotch * 0.6); }
 `;
 const WET = /* glsl */ `
 { vec4 wn = WNOISE(vWPos * 0.21 + 3.7);
@@ -32,8 +35,8 @@ const WET_LITE = /* glsl */ `
   diffuseColor.rgb *= 1.0 - 0.32 * wet; }
 `;
 const GRIME = /* glsl */ `
-{ float gr = smoothstep(1.7, 0.0, vWPos.y) * (0.2 + 0.7 * WNOISE(vWPos * vec3(0.8, 0.22, 0.8)).r);
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.52, 0.44), gr); }
+{ float gr = smoothstep(2.0, 0.0, vWPos.y) * (0.3 + 0.75 * WNOISE(vWPos * vec3(0.8, 0.22, 0.8)).r);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.55, 0.48, 0.4), min(gr, 1.0)); }
 `;
 
 let noiseTex = null;
