@@ -67,10 +67,11 @@ const FinalShader = {
     uFlash: { value: 0 },
     uAds: { value: 0 },
     uChroma: { value: 0.004 },
+    uDirt: { value: 0 },
   },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uTime, uExposure, uVignette, uGrain, uDamage, uDesat, uFlash, uAds, uChroma;
+    uniform sampler2D tDiffuse; uniform float uTime, uExposure, uVignette, uGrain, uDamage, uDesat, uFlash, uAds, uChroma, uDirt;
     varying vec2 vUv;
     vec3 rrtOdt(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
     vec3 aces(vec3 c){
@@ -95,6 +96,20 @@ const FinalShader = {
       col *= 1.0 - vig * (uVignette + uAds * 0.3);
       col = mix(col, vec3(0.5, 0.02, 0.0) * (0.6 + 0.4 * col), clamp(vig * uDamage * 1.5 + uDamage * 0.12, 0.0, 0.85));
       col += (hash(vUv * vec2(1731.0, 977.0) + fract(uTime) * 61.0) - 0.5) * uGrain;
+      // lens dirt: out-of-focus specks catch the light while the gun is talking
+      if (uDirt > 0.002) {
+        vec2 cell = vUv * vec2(14.0, 8.0);
+        vec2 id2 = floor(cell);
+        vec2 f2 = fract(cell);
+        float h2 = hash(id2);
+        vec2 pp = vec2(hash(id2 + 7.1), hash(id2 + 3.7)) * 0.6 + 0.2;
+        float dd = length((f2 - pp) * vec2(1.0, 1.3));
+        float core = smoothstep(0.11, 0.03, dd);
+        float rim = max(smoothstep(0.17, 0.11, dd) - core, 0.0);
+        float on = step(0.78, h2);
+        col = mix(col, col * (1.0 - 0.7 * core) + vec3(0.45, 0.42, 0.38) * rim * 0.4, on * uDirt);
+        col *= 1.0 - 0.07 * uDirt; // greasy veil
+      }
       col = mix(col, vec3(1.0), uFlash);
       gl_FragColor = vec4(max(col, 0.0), 1.0);
       #include <colorspace_fragment>
@@ -120,6 +135,7 @@ export class PostFX {
       uFlash: { value: 0 },
       uAds: { value: 0 },
       uChroma: { value: 0.004 },
+      uDirt: { value: 0 },
     };
     renderer.shadowMap.autoUpdate = false;
     if (lite) {

@@ -26,7 +26,11 @@ the reference sheets in `image-search/`.
 - [x] **G5 Sky & sun** — two cloud decks (cumulus base + faster wispy layer) with silver lining,
       wide warm glare veil + tighter halo when looking into the sun (bloom picks up the disc).
       Shots: `shots/g5b_sky.png` → `shots/g5a_sky.png`, `g5b_sun.png` → `g5a_sun.png`.
-- [ ] **G6 Firing debris on lens** — muzzle flash light spill + dirt/dust kicked on screen while shooting.
+- [x] **G6 Firing debris on lens** — muzzle flash light spill already lived in the effects light
+      pool; added the lens half: `uDirt` in the final shader (out-of-focus specks + greasy veil)
+      bumped +0.4 per player shot and +0.18…0.35 on close whizzes, decaying at 1.3/s.
+      Probe: peak 0.65 under auto fire, cleared to 0; pixel diff 58% at full strength.
+      Shot: `shots/g6_dirt.png`.
 - [ ] **G7 Per-weapon camera kick** — real recoil patterns with ADS recovery, not just viewmodel shake.
 - [ ] **G8 Ambient motion** — heat shimmer on asphalt, dust motes in sun shafts, cloth/pole sway.
 

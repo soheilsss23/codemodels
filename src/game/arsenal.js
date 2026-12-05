@@ -353,6 +353,7 @@ export class Arsenal {
     this.nextShot = 60 / def.rpm;
     this.sprintOut = 0.3;
     p.lastShot = g.time;
+    if (g.fx && g.fx.u) g.fx.u.uDirt.value = Math.min(1, g.fx.u.uDirt.value + 0.4); // kick dust onto the lens
     const spread = this.spread;
     const e = cam.matrixWorld.elements;
     this._worldPoint(_v3, w.group, w.G.muzzle[0], w.G.muzzle[1], w.G.muzzle[2], 0.9);

@@ -345,6 +345,7 @@ export class Game {
     const hpK = playing && p.alive ? 1 - p.health / 100 : 0;
     const pulse = playing && p.alive ? Math.max(0, 1 - (this.time - p.lastHurt) / 0.4) * 0.45 : 0;
     u.uDamage.value = clamp(hpK * 0.9 + pulse, 0, 1);
+    u.uDirt.value = Math.max(0, u.uDirt.value - dt * 1.3); // the lens clears between shots
     u.uDesat.value = damp(u.uDesat.value, playing && !p.alive ? 0.75 : hpK * 0.3, 6, dt);
     u.uAds.value = playing ? this.arsenal.adsK : 0;
     u.uChroma.value = 0.004 + (playing ? p.shake * 0.012 + pulse * 0.02 : 0);

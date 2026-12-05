@@ -54,7 +54,10 @@ export function fireBullet(game, shooter, ox, oy, oz, dx, dy, dz, def, dmgMul) {
     const tc = hx * dx + hy * dy + hz * dz;
     if (tc > 2 && tc < t) {
       const d = Math.hypot(hx - dx * tc, hy - dy * tc, hz - dz * tc);
-      if (d < 1.7) game.audio.play('whiz', { pos: [ox + dx * tc, oy + dy * tc, oz + dz * tc], volume: 0.25 + 0.9 * (1 - d / 1.7), ref: 2 });
+      if (d < 1.7) {
+        game.audio.play('whiz', { pos: [ox + dx * tc, oy + dy * tc, oz + dz * tc], volume: 0.25 + 0.9 * (1 - d / 1.7), ref: 2 });
+        if (game.fx && game.fx.u) game.fx.u.uDirt.value = Math.min(1, game.fx.u.uDirt.value + (d < 1.0 ? 0.35 : 0.18));
+      }
     }
   }
   return res;
