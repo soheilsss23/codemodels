@@ -397,6 +397,28 @@ export function palm(k, x, z, h = 6.5) {
   k.col(x - 0.2, 0, z - 0.2, x + 0.2, h, z + 0.2, 'wood');
 }
 
+/** Dry desert bush: a knot of pale sticks with sparse olive foliage. */
+export function dryBush(k, x, z, s = 1) {
+  const rng = k.rng;
+  const W = k.g('wood');
+  const F = k.g('fabric');
+  for (let i = 0; i < 6; i++) {
+    const a = rng.range(0, TAU);
+    const r = rng.range(0.1, 0.3) * s;
+    const h = rng.range(0.3, 0.55) * s;
+    W.rbox(x + Math.cos(a) * r * 0.5, h * 0.4, z + Math.sin(a) * r * 0.5, 0.035 * s, h, 0.035 * s, {
+      color: lin(0x9a8a5c), ry: a, rz: rng.range(-0.5, 0.5), rx: rng.range(-0.4, 0.4), tile: 1,
+    });
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = rng.range(0, TAU);
+    const r = rng.range(0, 0.22) * s;
+    F.sphere(x + Math.cos(a) * r, rng.range(0.18, 0.34) * s, z + Math.sin(a) * r, 0.16 * s, 0.1 * s, 0.16 * s, {
+      color: lin(0x6e6b3e), detail: 1, uvScale: 1.5,
+    });
+  }
+}
+
 export function grass(k, x, z, s = 0.8) {
   const rng = k.rng;
   const G = k.g('grass');

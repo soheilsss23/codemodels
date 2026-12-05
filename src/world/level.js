@@ -450,6 +450,37 @@ export function buildLevel(scene, mats) {
     P.wires(k, ep);
   }
 
+  // ---------------------------------------------------------------- E3 vegetation
+  // More palms on the avenues and sand strips, dry bushes in the alleys, grass along the
+  // border sand. Own RNG so the original map sequence stays untouched.
+  {
+    const V = new RNG(3311);
+    for (const [x, z] of [
+      [-5.7, -32], [-5.7, 14], [-5.7, 36], [5.7, -14],
+      [-40, -6.3], [-40, 6.3], [34, -6.3], [40, 6.3],
+    ]) P.palm(k, x, z, V.range(5.6, 7.2));
+    for (const [x, z] of [
+      [-16.5, -6.8], [16.5, 6.8], [-36, -6.8], [36, 6.8], [-48, -7], [48, 7],
+      [-20, -32], [-12, -32], [16, -32], [-20, 32], [-12, 32], [16, 31], [-46, -32], [44, -32],
+    ]) P.dryBush(k, x, z, V.range(0.8, 1.3));
+    // dense grass band along the border sand and through the building alleys
+    for (let i = 0; i < 160; i++) {
+      let x, z;
+      if (V.chance(0.6)) {
+        const side = V.int(0, 3);
+        const t = V.range(-54, 54);
+        const d = V.range(51.5, 55);
+        if (side === 0) { x = t; z = -d; } else if (side === 1) { x = t; z = d; } else if (side === 2) { x = -d; z = t; } else { x = d; z = t; }
+      } else {
+        x = V.range(-30, 30);
+        z = V.chance(0.5) ? V.range(-34, -30) : V.range(30, 34);
+      }
+      if (roadRects.some((r) => x > r[0] - 0.3 && x < r[2] + 0.3 && z > r[1] - 0.3 && z < r[3] + 0.3)) continue;
+      if (world.overlaps(x - 0.25, 0.02, z - 0.25, x + 0.25, 0.4, z + 0.25)) continue;
+      P.grass(k, x, z, V.range(0.5, 1.1));
+    }
+  }
+
   const group = k.build(scene);
   const nav = new NavGrid(world, BOUNDS, 0.5, 0.38);
 

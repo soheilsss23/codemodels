@@ -117,7 +117,7 @@ function patchWorld(m, grime, wet, lite) {
 
 /** Chain a wind-sway vertex wobble onto a lit material (awnings, canopies). Ground-level
  *  objects stay put — the lift factor fades in with height above the ground. */
-function windify(m) {
+function windify(m, lo = 0.4, hi = 2.2, amp = 1) {
   const prev = m.onBeforeCompile;
   const prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (sh, r) => {
@@ -126,13 +126,13 @@ function windify(m) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-float wLift = smoothstep(0.4, 2.2, (modelMatrix * vec4(transformed, 1.0)).y);
+float wLift = smoothstep(${lo.toFixed(3)}, ${hi.toFixed(3)}, (modelMatrix * vec4(transformed, 1.0)).y);
 float wPh = uWindTime * 1.7 + transformed.x * 1.9 + transformed.z * 1.6;
-transformed.x += sin(wPh) * 0.035 * wLift;
-transformed.z += cos(wPh * 0.83 + 1.3) * 0.03 * wLift;
-transformed.y += sin(wPh * 1.55) * 0.012 * wLift;`);
+transformed.x += sin(wPh) * ${(0.035 * amp).toFixed(4)} * wLift;
+transformed.z += cos(wPh * 0.83 + 1.3) * ${(0.03 * amp).toFixed(4)} * wLift;
+transformed.y += sin(wPh * 1.55) * ${(0.012 * amp).toFixed(4)} * wLift;`);
   };
-  m.customProgramCacheKey = () => prevKey + '|wind';
+  m.customProgramCacheKey = () => `${prevKey}|wind${lo}_${hi}_${amp}`;
   return m;
 }
 
@@ -203,8 +203,8 @@ export function createMaterials(tex) {
   pair('camo', std(S.camo, { grime: false }));
   pair('glass', plain({ color: 0x46586a, roughness: 0.07, metalness: 1, envMapIntensity: 1.3 }, { color: 0x8ea2b4 }));
   pair('dark', plain({ color: 0xffffff, roughness: 0.55, metalness: 0.55 }, { color: 0xcfcfcf }));
-  pair('frond', plain({ map: P.frond, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 }));
-  pair('grass', plain({ map: P.grass, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 }));
+  pair('frond', (l) => windify(plain({ map: P.frond, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 })(l)));
+  pair('grass', (l) => windify(plain({ map: P.grass, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 })(l), 0.0, 0.3, 1.8));
   pair('chain', plain({ map: P.chain, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.7 }));
   pair(
     'line',

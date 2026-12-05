@@ -52,7 +52,12 @@ the reference sheets in `image-search/`.
       sided, 5 landed), **8 catenary street cables** strung across the avenues/alleys (shared
       wind-rippled wireMat), and the **east road finally gets poles + wires** (3 poles).
       Colliders 358 → 361. Shots: `shots/e2_avenue.png`, `e2_eastroad.png`.
-- [ ] **E3 Vegetation** — palms, dry bushes, grass tufts at sand edges (wind sway).
+- [x] **E3 Vegetation** — palms, dry bushes, grass tufts at sand edges (wind sway).
+      +8 palms (avenues + sand strips), 14 seeded dry bushes (new `dryBush` builder), 160 extra
+      grass tufts along the border sand and building alleys (own RNG 3311 — original map untouched).
+      `windify` now parameterised: fronds sway with the palm trunks (same world-phase), grass gets
+      a low lift curve (0–0.3) at 1.8× amplitude. Palm wind A/B diff 63,790 px.
+      Tris 217112 → 221566. Shots: `shots/e3_palms.png`, `e3_bush.png`.
 - [ ] **E4 Vehicles** — more wrecks, damaged bodywork, flat tires, doors ajar.
 - [ ] **E5 Doorways & interiors** — recessed doors, dark interior planes behind windows.
 - [ ] **Ground blending** — worn sand↔pavement transitions, chipped curbs.
