@@ -143,6 +143,10 @@ function smg() {
   M.rbox(0, 0.053, -0.29, 0.02, 0.008, 0.02, { color: BLK, bevel: 0.002 });
   M.rbox(0, 0.063, -0.29, 0.003, 0.018, 0.004, { color: BLK });
   for (const sx of [-1, 1]) M.rbox(sx * 0.008, 0.064, -0.29, 0.002, 0.02, 0.012, { color: BLK });
+  // micro red-dot on the rail: base, hooded window, bridge — irons stay as co-witness
+  M.rbox(0, 0.048, -0.05, 0.026, 0.018, 0.056, { color: BLK, bevel: 0.003 });
+  for (const sx of [-1, 1]) M.rbox(sx * 0.014, 0.068, -0.05, 0.003, 0.024, 0.046, { color: BLK, bevel: 0.001 });
+  M.rbox(0, 0.081, -0.05, 0.03, 0.005, 0.05, { color: BLK, bevel: 0.001 });
   // ejection port, cocking handle, selector, magazine release paddle
   M.rbox(0.0196, 0.014, -0.04, 0.0012, 0.018, 0.05, { color: BLK2 });
   // cocking handle rides as its own part so it racks on reload and jitters with blowback
@@ -165,7 +169,8 @@ function smg() {
   mag.prism(rel([[-0.082, -0.228], [-0.036, -0.22], [-0.034, -0.234], [-0.08, -0.243]], magPos), -0.0125, 0.0125, { color: [0.04, 0.04, 0.045], bevel: 0.002, ...T });
   return {
     metal: M, poly: P, mag, magPos, bolt, boltPos: [-0.024, 0.021, -0.2],
-    sightY: 0.071, grip: [0, -0.08, 0.035], gripRot: -0.3, support: [0, -0.057, -0.21], muzzle: [0, 0.005, -0.43], eject: [0.028, 0.012, -0.03],
+    sightY: 0.069, dot: [0, 0.069, -0.05], lens: [0.022, 0.026, 0, 0.069, -0.05],
+    grip: [0, -0.08, 0.035], gripRot: -0.3, support: [0, -0.057, -0.21], muzzle: [0, 0.005, -0.43], eject: [0.028, 0.012, -0.03],
     hip: [0.15, -0.18, -0.47, 0.05], adsZ: -0.2, kind: 'mag', flash: 0.7,
   };
 }

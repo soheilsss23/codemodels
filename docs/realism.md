@@ -72,7 +72,7 @@ the reference sheets in `image-search/`.
 
 ## W — Weapons
 - [x] **W1 Firing life** — muzzle smoke, shell ejection, bolt/rack motion on reload start. (per-shot barrel smoke puffs that build into haze; brass eject verified in flight; AR/SMG charging handles modeled as moving parts — rack 3.6 cm at u≈0.80 of empty reload + blowback jitter 0.04 on autos; sniper bolt stays static outside its cycle)
-- [ ] **W2 Sights** — red-dot/hofopt models for ADS on AR/SMG, correct sight picture.
+- [x] **W2 Sights** — red-dot/hofopt models for ADS on AR/SMG, correct sight picture. (SMG gains a micro red-dot on the rail — hooded window + emissive dot + tinted lens, sightY 0.069 with iron co-witness; AR holo dot verified dead-center by pixel scan; ADS screenshots `w2_sight_ar` / `w2_sight_smg`)
 - [x] **W3 Recoil feel** — camera kick + recovery per weapon (pairs with G7). (per-weapon `kickRate` attack 30–44, `recoverDelay` 0.08–0.16 s, two-phase amplitude-boosted recovery; probe: attack 46–58 ms, recovery pistol 321 → sniper 521 ms, settle ≈0)
 - [ ] **W4 Hands** — finger index on trigger guard, support-hand placement variants per grip.
 
