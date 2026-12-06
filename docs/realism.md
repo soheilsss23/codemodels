@@ -73,7 +73,7 @@ the reference sheets in `image-search/`.
 ## W — Weapons
 - [ ] **W1 Firing life** — muzzle smoke, shell ejection, bolt/rack motion on reload start.
 - [ ] **W2 Sights** — red-dot/hofopt models for ADS on AR/SMG, correct sight picture.
-- [ ] **W3 Recoil feel** — camera kick + recovery per weapon (pairs with G7).
+- [x] **W3 Recoil feel** — camera kick + recovery per weapon (pairs with G7). (per-weapon `kickRate` attack 30–44, `recoverDelay` 0.08–0.16 s, two-phase amplitude-boosted recovery; probe: attack 46–58 ms, recovery pistol 321 → sniper 521 ms, settle ≈0)
 - [ ] **W4 Hands** — finger index on trigger guard, support-hand placement variants per grip.
 
 ## A — AI / bots

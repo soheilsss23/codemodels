@@ -379,11 +379,17 @@ export class Player {
     cam.position.set(p.x + cs * bx + cs * this.lean * 0.42, p.y + this.eye + this.eyeOff + by - this.landDip - slideDrop, p.z - sn * bx - sn * this.lean * 0.42);
 
     const r = this.recoil;
-    r.p = damp(r.p, r.tp, 30, dt);
-    r.y = damp(r.y, r.ty, 30, dt);
+    // per-weapon kick attack: how hard the camera snaps up to the kick angle
+    const kr = ars.def.kickRate || 30;
+    r.p = damp(r.p, r.tp, kr, dt);
+    r.y = damp(r.y, r.ty, kr, dt);
     const since = g.time - this.lastShot;
-    // recovery snaps back faster while ADS — the sight settles on target sooner
-    const rate = (since > 0.1 ? ars.def.recover : ars.def.recover * 0.1) * (1 + ars.adsK * 0.9);
+    // two-phase recovery: hard pull-back while the sight is far off target, gentle
+    // settle near zero — per-weapon delay + rate (pairs with G7 patterns)
+    const amp = clamp(Math.max(Math.abs(r.tp), Math.abs(r.ty)) / 0.05, 0, 1);
+    const rate = (since > (ars.def.recoverDelay ?? 0.1)
+      ? ars.def.recover * (1 + 1.3 * amp)
+      : ars.def.recover * 0.1) * (1 + ars.adsK * 0.9);
     r.tp = damp(r.tp, 0, rate, dt);
     r.ty = damp(r.ty, 0, rate, dt);
     this.shake = damp(this.shake, 0, 6, dt);
