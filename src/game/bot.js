@@ -83,6 +83,16 @@ export class Bot {
     this.throwT = 0; // >0 while the arm comes over: no firing
     this._sw = [false, false]; // foot swing states, to hear the plant
     this.gruntT = -100;
+    // A3 cover & peek: 'toCover' | 'hold' (kneeling, tucked) | 'peek' (step out and fire)
+    this.coverPhase = 'none';
+    this.coverPos = null;
+    this.coverPeekA = null;
+    this.coverPeekB = null;
+    this.coverSide = 0;
+    this.coverT = 0;
+    this.coverSearched = false; // first-contact cover search done for this target
+    this.supReq = false; // hit from out of sight: relocate
+    this.coverCd = -100;
   }
 
   /** Eye height above the feet (lower while kneeling). */
@@ -165,6 +175,7 @@ export class Bot {
       this.lastSeen.set(attacker.pos.x, attacker.pos.y, attacker.pos.z);
       this.react = Math.min(this.react || 9, g.match.diff.reaction * 0.7);
       this.path = null;
+      this.supReq = true; // shot from where he can't see: suppressed, so relocate
     }
     return false;
   }
@@ -236,6 +247,8 @@ export class Bot {
     }
     if (best) {
       if (best !== this.target) {
+        this.coverSearched = false;
+        if (this.coverPhase !== 'none') this._dropCover();
         this.target = best;
         this.react = g.match.diff.reaction * (0.8 + Math.random() * 0.5);
         this.settle = 2.4;
@@ -271,6 +284,95 @@ export class Bot {
     }
   }
 
+  // ------------------------------------------------------------------ A3 cover & peek
+  // Cover is a spot the threat can't see from a kneel (both his head and chest rays blocked),
+  // with a lateral step-out that he can see from a standing eye. Searched only on first contact
+  // or after a suppressing hit — never per frame.
+  _seekCover() {
+    const g = this.game;
+    const nav = g.nav;
+    const world = g.world;
+    const t = this.target;
+    if (!t) return null;
+    const tx = t.pos.x;
+    const tz = t.pos.z;
+    const tEye = t.pos.y + (t.eye || EYE);
+    const tChest = t.pos.y + 0.95;
+    const old = this.coverPos;
+    const sx = this.pos.x;
+    const sz = this.pos.z;
+    for (let ri = 0; ri < 3; ri++) {
+      const r = [3, 4.5, 6][ri];
+      for (let k = 0; k < 16; k++) {
+        const a = ((k + ri * 0.31) / 16) * Math.PI * 2;
+        const x = sx + Math.cos(a) * r;
+        const z = sz + Math.sin(a) * r;
+        if (!nav.isWalkable(x, z)) continue;
+        if (old && Math.hypot(x - old.x, z - old.z) < 2) continue; // reposition: a genuinely new spot
+        if (Math.hypot(x - tx, z - tz) < 4) continue;
+        if (!nav.lineWalkable(sx, sz, x, z)) continue;
+        const cy = world.floorAt(x, z) + EYE - KNEEL_DROP;
+        if (!(world.blocked(x, cy, z, tx, tEye, tz) && world.blocked(x, cy, z, tx, tChest, tz))) continue;
+        // lateral step-out points, perpendicular to the threat line
+        const ux = tx - x;
+        const uz = tz - z;
+        const ul = Math.hypot(ux, uz) || 1;
+        const px = (-uz / ul) * 1.8;
+        const pz = (ux / ul) * 1.8;
+        const pk = (sgn) => {
+          const qx = x + px * sgn;
+          const qz = z + pz * sgn;
+          if (!nav.isWalkable(qx, qz) || !nav.lineWalkable(x, z, qx, qz)) return null;
+          const sEye = world.floorAt(qx, qz) + EYE;
+          if (world.blocked(qx, sEye, qz, tx, tEye, tz) && world.blocked(qx, sEye, qz, tx, tChest, tz)) return null;
+          return { x: qx, z: qz };
+        };
+        const peekA = pk(1);
+        const peekB = pk(-1);
+        if (!peekA && !peekB) continue;
+        return { x, z, peekA, peekB };
+      }
+    }
+    return null;
+  }
+
+  _enterCover(c) {
+    this.coverPos = { x: c.x, z: c.z };
+    this.coverPeekA = c.peekA;
+    this.coverPeekB = c.peekB;
+    this.coverPhase = 'toCover';
+    this.coverT = 6; // give-up timer: a cover run that stalls is abandoned
+    this.kneel = false;
+    if (!this._goto(c.x, c.z)) this._dropCover();
+  }
+
+  _dropCover() {
+    this.coverPos = null;
+    this.coverPeekA = null;
+    this.coverPeekB = null;
+    this.coverPhase = 'none';
+    this.kneel = false;
+    this.path = null;
+  }
+
+  // The step-out point with clear standing-eye LOS to the threat, preferring the side opposite the last peek.
+  _peekPoint() {
+    const t = this.target;
+    if (!t || !this.coverPos) return null;
+    const world = this.game.world;
+    const tx = t.pos.x;
+    const tz = t.pos.z;
+    const tEye = t.pos.y + (t.eye || EYE);
+    const tChest = t.pos.y + 0.95;
+    const cands = this.coverSide > 0 ? [this.coverPeekB, this.coverPeekA] : [this.coverPeekA, this.coverPeekB];
+    for (const q of cands) {
+      if (!q) continue;
+      const sEye = world.floorAt(q.x, q.z) + EYE;
+      if (!world.blocked(q.x, sEye, q.z, tx, tEye, tz) || !world.blocked(q.x, sEye, q.z, tx, tChest, tz)) return q;
+    }
+    return null;
+  }
+
   _goto(x, z) {
     const g = this.game;
     const p = g.nav.findPath(this.pos.x, this.pos.z, x, z, 9000);
@@ -302,12 +404,41 @@ export class Bot {
       this._release();
     }
     if (this.target) this.idleT = 0; // contact cancels the sightseeing pause
+    // A3: a cover run ends when the fight does (no target, or nothing heard from him for 6 s)
+    if (this.coverPhase !== 'none' && (!this.target || g.time - this.seenT > 4)) this._dropCover();
+    // A3: a round from out of sight pins him down — get behind something else
+    if (this.supReq) {
+      this.supReq = false;
+      if (this.target && g.time > this.coverCd) {
+        this.coverCd = g.time + 2.5;
+        const c = this._seekCover();
+        if (c) this._enterCover(c);
+      }
+    }
+    if (this.coverPhase === 'toCover' && this.target && (!this.path || this.pi >= this.path.length)) {
+      const cp = this.coverPos;
+      if (cp && Math.hypot(cp.x - this.pos.x, cp.z - this.pos.z) > 0.9 && !this._goto(cp.x, cp.z)) this._dropCover();
+    }
     if (this.target && this.visible) {
       this.state = 'fight';
       const d = Math.hypot(this.target.pos.x - this.pos.x, this.target.pos.z - this.pos.z);
       const want = RANGE[this.def.id] || 20;
-      if (d > want + 9) this._goto(this.target.pos.x, this.target.pos.z);
-      else this.path = null;
+      if (d > want + 9) {
+        if (this.coverPhase !== 'none') this._dropCover();
+        this.coverSearched = false;
+        this._goto(this.target.pos.x, this.target.pos.z);
+      } else if (this.coverPhase !== 'none') {
+        // tucked or running for cover: keep the route
+      } else {
+        this.path = null;
+        // first contact in range: look for a wall before trading fire in the open
+        if (!this.coverSearched && g.time > this.coverCd) {
+          this.coverSearched = true;
+          this.coverCd = g.time + 2.5;
+          const c = this._seekCover();
+          if (c) this._enterCover(c);
+        }
+      }
       if (this.def.id === 'shotgun' && d > 16) {
         this.target = null;
         this.state = 'hunt';
@@ -323,12 +454,14 @@ export class Bot {
             g.world.blocked(this.pos.x, this.pos.y + this.eye, this.pos.z, this.lastSeen.x, this.lastSeen.y + 1.15, this.lastSeen.z) &&
             Math.random() < 0.4) this._throwNade();
       }
-      if (!this.path || this.pi >= this.path.length || Math.hypot(this.lastSeen.x - this.pos.x, this.lastSeen.z - this.pos.z) < 2.5) {
+      if (this.coverPhase === 'none' && (!this.path || this.pi >= this.path.length || Math.hypot(this.lastSeen.x - this.pos.x, this.lastSeen.z - this.pos.z) < 2.5)) {
         if (!this._goto(this.lastSeen.x, this.lastSeen.z)) this.target = null;
       }
     } else {
       this.state = 'roam';
       this.target = null;
+      this.coverSearched = false;
+      if (this.coverPhase !== 'none') this._dropCover();
       if (this.idleT <= 0 && (!this.path || this.pi >= this.path.length)) {
         const goal = this._pickGoal();
         if (!this._goto(goal.x, goal.z)) this.path = null;
@@ -503,6 +636,34 @@ export class Bot {
     }
     const diff = g.match.diff;
     const t = this.target;
+    // A3 cover machine: run to cover -> hold (kneel, tucked) -> peek (step out, fire) -> hold ...
+    if (this.coverPhase !== 'none') {
+      this.coverT -= dt;
+      if (this.coverPhase === 'toCover') {
+        const cp = this.coverPos;
+        if (!cp) this._dropCover();
+        else if (Math.hypot(cp.x - this.pos.x, cp.z - this.pos.z) < 0.9) {
+          this.coverPhase = 'hold';
+          this.coverT = 0.4 + Math.random() * 0.5;
+          this.path = null;
+          this.kneel = true;
+          this.burst = 0; // tucked = silent: no round of an old burst goes off from cover
+        } else if (this.coverT <= 0) this._dropCover();
+      } else if (this.coverPhase === 'hold') {
+        if (this.coverT <= 0) {
+          const pk = this._peekPoint();
+          if (pk) {
+            this.coverSide = pk === this.coverPeekA ? 1 : -1; // next peek goes the other way
+            this.coverPhase = 'peek';
+            this.coverT = 2.2 + Math.random() * 1.0;
+          } else this.coverT = 0.4;
+        }
+      } else if ((this.coverT <= 0 && this.burst <= 0) || this.coverT <= -1) {
+        this.coverPhase = 'hold';
+        this.coverT = 0.4 + Math.random() * 0.5;
+        this.burst = 0;
+      }
+    }
     let wx = 0;
     let wz = 0;
     let speed = 0;
@@ -552,15 +713,17 @@ export class Bot {
       // drop to a knee to shoot, then get up and move again
       const facing = Math.abs(angleDelta(this.yaw, wantYaw));
       const holding = !(this.path && this.pi < this.path.length) && d > 8;
-      this.crouchT -= dt;
-      if (this.visible && holding && facing < 0.5) {
-        if (this.crouchT <= 0) {
-          this.kneel = !this.kneel;
-          this.crouchT = this.kneel ? 1.2 + Math.random() * 2.0 : 2.0 + Math.random() * 3.5;
+      if (this.coverPhase === 'none') { // A3: cover owns the stance while tucked or peeking
+        this.crouchT -= dt;
+        if (this.visible && holding && facing < 0.5) {
+          if (this.crouchT <= 0) {
+            this.kneel = !this.kneel;
+            this.crouchT = this.kneel ? 1.2 + Math.random() * 2.0 : 2.0 + Math.random() * 3.5;
+          }
+        } else if (this.kneel) {
+          this.kneel = false;
+          this.crouchT = 0.5 + Math.random() * 1.5;
         }
-      } else if (this.kneel) {
-        this.kneel = false;
-        this.crouchT = 0.5 + Math.random() * 1.5;
       }
       if (this.kneel) speed = 0;
       // aim convergence (A1): a target that holds still gets walked onto over ~1.6 s; movement
@@ -571,7 +734,7 @@ export class Bot {
       // fire control
       this.react -= dt;
       this.settle = Math.max(1, this.settle - dt * 1.5);
-      const mayFire = this.visible && this.react <= 0 && facing < 0.22 && this.reloadT <= 0 && this.throwT <= 0 && (!t.isPlayer || this.token) && d < 72;
+      const mayFire = this.visible && this.coverPhase !== 'hold' && this.react <= 0 && facing < 0.22 && this.reloadT <= 0 && this.throwT <= 0 && (!t.isPlayer || this.token) && d < 72;
       if (mayFire) {
         if (this.burst <= 0) {
           this.pauseT -= dt;
@@ -633,7 +796,7 @@ export class Bot {
     // A2 tactical: suppressive fire on the last-known position while he's out of sight, and a
     // pre-fire as he closes on the corner where he vanished. Not aimed at HIM — aimed where he
     // was, wide (errMul), and only while the memory is fresh.
-    if (this.state === 'hunt' && t && t.alive && !this.visible && g.time - this.seenT < 4.5 &&
+    if (this.state === 'hunt' && t && t.alive && !this.visible && g.time - this.seenT < 4.5 && this.coverPhase !== 'hold' &&
         this.reloadT <= 0 && this.ammo > 0 && this.throwT <= 0 && (!t.isPlayer || this.token)) {
       const lx = this.lastSeen.x - this.pos.x;
       const lz = this.lastSeen.z - this.pos.z;
@@ -665,6 +828,29 @@ export class Bot {
             }
           }
         }
+      }
+    }
+    // A3: from cover, face the threat; hold stays put, peek steps to the side-on point and back
+    if ((this.coverPhase === 'hold' || this.coverPhase === 'peek') && t) {
+      const dx = t.pos.x - this.pos.x;
+      const dz = t.pos.z - this.pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      wantYaw = Math.atan2(-dx, -dz);
+      wantPitch = Math.atan2(t.pos.y + (t.isPlayer ? t.eye * 0.8 : 1.22 - 0.75 * (t.model ? KNEEL_DROP * t.model.crouchS : 0)) - (this.pos.y + this.eye), d);
+      const pt = this.coverPhase === 'peek' ? this._peekPoint() : this.coverPos;
+      const mx = pt ? pt.x - this.pos.x : 0;
+      const mz = pt ? pt.z - this.pos.z : 0;
+      const md = Math.hypot(mx, mz);
+      if (pt && md > 0.35) {
+        wx = mx / md;
+        wz = mz / md;
+        speed = 3.0 * diff.speed;
+        this.kneel = this.coverPhase === 'hold'; // back to cover ducked; a step out stands
+      } else {
+        wx = 0;
+        wz = 0;
+        speed = 0;
+        this.kneel = this.coverPhase === 'hold';
       }
     }
     // turn like a person: quick, but never an instant snap (the feet have to follow)

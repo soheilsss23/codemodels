@@ -80,7 +80,7 @@ the reference sheets in `image-search/`.
 - [x] **A1 Marksmanship model** — first-shot delay, burst discipline, per-difficulty spread that
       punishes standing still instead of instant laser.
 - [x] **A2 Tactical tools** — suppressive fire on last-known position, pre-fire corners, grenades.
-- [ ] **A3 Cover & peek** — use boxes/walls for peeking, reposition when suppressed.
+- [x] **A3 Cover & peek** — use boxes/walls for peeking, reposition when suppressed.
 - [ ] **A4 Squad behavior** — move in pairs, flank together, callouts (voice lines from grunt/cry bank).
 - [ ] **A5 Hearing** — bots react to nearby footsteps and gunfire, not just line of sight.
 
