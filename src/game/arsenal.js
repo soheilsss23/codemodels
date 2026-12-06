@@ -387,6 +387,20 @@ export class Arsenal {
     }
     g.audio.play(def.sound, { volume: 0.85, reverb: 0.22 });
     g.effects.light(_v3.x, _v3.y, _v3.z, 0xffb866, 16 * w.G.flash, 9, 0.07);
+    // barrel smoke: a light puff per shot that builds into a haze on sustained fire
+    const puffs = def.pellets > 1 ? 2 : 1;
+    for (let i = 0; i < puffs; i++) {
+      const sd = 0.55 + Math.random() * 0.5;
+      g.effects.smoke.emit({
+        x: _v3.x, y: _v3.y, z: _v3.z,
+        vx: -e[8] * sd + (Math.random() - 0.5) * 0.3,
+        vy: 0.3 + Math.random() * 0.35,
+        vz: -e[10] * sd + (Math.random() - 0.5) * 0.3,
+        life: 0.4 + Math.random() * 0.3, size: 0.05, size1: 0.3 + Math.random() * 0.2,
+        color: [0.7, 0.7, 0.68], alpha: 0.16, alpha1: 0, drag: 3.4,
+        rot: Math.random() * 6, spin: (Math.random() - 0.5) * 2,
+      });
+    }
     this.flashT = 0.05;
     w.model.flash.visible = true;
     w.model.flash.rotation.z = Math.random() * 6.28;
@@ -680,7 +694,10 @@ export class Arsenal {
     if (handK > 0) {
       left.position.set(rest.p.x + hx * handK, rest.p.y + hy * handK - drop * (R && !R.shell ? 1 : 0), rest.p.z + hz * handK + magK * 0.03 * (R && !R.shell ? 1 : 0));
     } else left.position.copy(rest.p);
-    if (M.bolt) M.bolt.position.z = G.boltPos[2] + boltK * 0.075;
+    // bolt/charging handle: cycle (bolt/pump weapons), rack on empty reload, blowback jitter on autos
+    const blowK = def.bolt || def.pump ? 0 : Math.min(1, this.slideT / 0.09) * 0.55;
+    const rackB = def.bolt || def.pump ? 0 : rackK;
+    if (M.bolt) M.bolt.position.z = G.boltPos[2] + Math.max(boltK, rackB, blowK) * 0.075;
     if (M.fore) M.fore.position.z = G.forePos[2] + pumpK * 0.085;
     if (M.slide) M.slide.position.z = G.slidePos[2] + (w.mag === 0 && !R ? 0.03 : this.slideT > 0 ? 0.03 : rackK * 0.03);
 

@@ -61,8 +61,10 @@ function ar() {
   M.rbox(0.0206, -0.003, -0.05, 0.002, 0.012, 0.066, { color: BLK, bevel: 0.0008 });
   M.prism([[-0.012, 0.004], [0.012, 0.01], [0.012, 0.028], [-0.012, 0.028]], 0.0185, 0.0255, { color: BLK, bevel: 0.0015, ...T });
   xcyl(M, 0.0235, 0.018, 0.05, 0.0062, 0.01, 8, BLK);
-  M.rbox(0, 0.0335, 0.068, 0.036, 0.006, 0.014, { color: BLK, bevel: 0.002 });
-  M.rbox(-0.012, 0.0335, 0.076, 0.01, 0.007, 0.01, { color: BLK, bevel: 0.002 });
+  // charging handle rides as its own part so it can rack on reload and jitter with blowback
+  const bolt = new GeoBuilder();
+  bolt.rbox(0, 0.0335, 0, 0.036, 0.006, 0.014, { color: BLK, bevel: 0.002 });
+  bolt.rbox(-0.012, 0.0335, 0.008, 0.01, 0.007, 0.01, { color: BLK, bevel: 0.002 });
   // controls and pins (left side: selector, bolt catch; right side: magazine release)
   xcyl(M, -0.0178, -0.022, 0.022, 0.0052, 0.004, 8, BLK2);
   M.rbox(-0.0186, -0.02, 0.014, 0.003, 0.006, 0.02, { color: BLK, bevel: 0.001 });
@@ -108,7 +110,7 @@ function ar() {
   mag.prism(rel([[-0.122, -0.206], [-0.046, -0.194], [-0.044, -0.212], [-0.12, -0.226]], magPos), -0.0145, 0.0145, { color: [0.045, 0.045, 0.05], bevel: 0.002, ...T });
   for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) mag.box(sx * 0.0124, 0.03 - i * 0.032, 0.0 + i * 0.003, 0.001, 0.02, 0.04, { color: [0.045, 0.045, 0.05], tile: 0.3 });
   return {
-    metal: M, poly: P, mag, magPos,
+    metal: M, poly: P, mag, magPos, bolt, boltPos: [0, 0, 0.068],
     sightY: 0.085, dot: [0, 0.085, 0], lens: [0.038, 0.052, 0, 0.085, 0],
     grip: [0, -0.085, 0.035], gripRot: -0.32, support: [0, -0.026, -0.31], muzzle: [0, 0.004, -0.7], eject: [0.03, 0.012, -0.05],
     hip: [0.155, -0.19, -0.5, 0.05], adsZ: -0.24, kind: 'mag', flash: 1,
@@ -143,7 +145,9 @@ function smg() {
   for (const sx of [-1, 1]) M.rbox(sx * 0.008, 0.064, -0.29, 0.002, 0.02, 0.012, { color: BLK });
   // ejection port, cocking handle, selector, magazine release paddle
   M.rbox(0.0196, 0.014, -0.04, 0.0012, 0.018, 0.05, { color: BLK2 });
-  xcyl(M, -0.024, 0.021, -0.2, 0.0042, 0.018, 6, STL);
+  // cocking handle rides as its own part so it racks on reload and jitters with blowback
+  const bolt = new GeoBuilder();
+  xcyl(bolt, 0, 0, 0, 0.0042, 0.018, 6, STL);
   xcyl(M, -0.0205, -0.03, 0.03, 0.005, 0.004, 8, BLK2);
   M.rbox(0, -0.056, -0.05, 0.012, 0.014, 0.005, { color: BLK, bevel: 0.001 });
   // grip, trigger group, skeleton stock
@@ -160,7 +164,7 @@ function smg() {
   mag.prism(rel([[-0.1, -0.04], [-0.064, -0.04], [-0.058, -0.13], [-0.04, -0.225], [-0.078, -0.232], [-0.096, -0.14]], magPos), -0.011, 0.011, { color: [0.06, 0.06, 0.065], bevel: 0.003, ...T });
   mag.prism(rel([[-0.082, -0.228], [-0.036, -0.22], [-0.034, -0.234], [-0.08, -0.243]], magPos), -0.0125, 0.0125, { color: [0.04, 0.04, 0.045], bevel: 0.002, ...T });
   return {
-    metal: M, poly: P, mag, magPos,
+    metal: M, poly: P, mag, magPos, bolt, boltPos: [-0.024, 0.021, -0.2],
     sightY: 0.071, grip: [0, -0.08, 0.035], gripRot: -0.3, support: [0, -0.057, -0.21], muzzle: [0, 0.005, -0.43], eject: [0.028, 0.012, -0.03],
     hip: [0.15, -0.18, -0.47, 0.05], adsZ: -0.2, kind: 'mag', flash: 0.7,
   };
