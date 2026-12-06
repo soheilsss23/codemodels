@@ -1109,6 +1109,7 @@ export class SoldierModel {
     }
 
     // ---- pelvis ----
+    this.idleT += dt; // C4: shared idle clock for the weight shift, the ready drift and the head look
     const hips = this.hips;
     const sn = Math.sin(ph * TAU);
     const cs = Math.cos(ph * TAU);
@@ -1150,6 +1151,11 @@ export class SoldierModel {
     this.spine.rotation.x -= staggerK * 0.1;
     hips.position.y -= this.legK * 0.035;
     hips.rotation.z += this.legK * 0.12 * this.hitDir;
+    // C4: standing still, the weight slowly shifts from one leg to the other (a counter-roll in the spine keeps the head level)
+    const idleK = (1 - amp) * (1 - a) * (1 - this.crouchS);
+    const shift = (Math.sin(this.idleT * 0.85) * 0.7 + Math.sin(this.idleT * 0.37 + 1.1) * 0.3) * idleK;
+    hips.rotation.z += shift * 0.035;
+    this.spine.rotation.z -= shift * 0.02;
     hips.updateMatrix();
     this.spine.updateMatrix();
     this.chest.updateMatrix();
@@ -1157,7 +1163,6 @@ export class SoldierModel {
     _m2.decompose(_pChest, _qChest, _scl);
 
     // ---- head: stays level and looks where the soldier looks ----
-    this.idleT += dt;
     const lookK = (1 - amp) * (1 - a);
     this.idleYaw = damp(this.idleYaw, (Math.sin(this.idleT * 0.45) * 0.4 + Math.sin(this.idleT * 0.19 + 1.3) * 0.22) * lookK, 3, dt);
     this.idlePitch = damp(this.idlePitch, Math.sin(this.idleT * 0.31 + 0.7) * 0.07 * lookK, 3, dt);
@@ -1228,6 +1233,14 @@ export class SoldierModel {
       _q.premultiply(_q3);
       _pGun.lerp(_v2, a);
       _qGun.slerp(_q, a);
+    }
+    // C4 weapon-ready shift: standing still, the muzzle drifts slowly and the hands follow through the arm IK
+    const readyK = (1 - amp) * (1 - a) * (1 - this.crouchS) * (1 - sprint);
+    if (readyK > 0.001) {
+      const rs = Math.sin(this.idleT * 0.37 + 0.4) * 0.6 + Math.sin(this.idleT * 0.83 + 2.0) * 0.4;
+      _pGun.x += rs * 0.006 * readyK;
+      _pGun.y += Math.sin(this.idleT * 0.29 + 1.7) * 0.004 * readyK;
+      _qGun.multiply(_q.setFromAxisAngle(_v2.set(0, 1, 0), rs * 0.025 * readyK));
     }
     // reload: cant the weapon inboard and a little down while the magazine is swapped
     if (rel > 0) {
