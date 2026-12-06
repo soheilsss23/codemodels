@@ -38,6 +38,9 @@ export class Bot {
     this.lastSeen = new THREE.Vector3();
     this.model = null;
     this.def = BOT_DEFS.ar;
+    // A4 squads: set once per match by Match.startMatch (not cleared by reset, so it survives respawns)
+    this.partner = null;
+    this.squadRole = 'solo'; // 'pin' (cover & peek) | 'flank' (goes round the side) | 'solo'
     this.reset();
   }
 
@@ -93,6 +96,11 @@ export class Bot {
     this.coverSearched = false; // first-contact cover search done for this target
     this.supReq = false; // hit from out of sight: relocate
     this.coverCd = -100;
+    this.flankT = 0; // >0 while a flanker is on its way round
+    this.flankPos = null;
+    this.flankCd = -100;
+    this.calloutT = -100;
+    this.followT = -100; // when a trailing flanker last re-aimed at its pin
   }
 
   /** Eye height above the feet (lower while kneeling). */
@@ -249,6 +257,7 @@ export class Bot {
       if (best !== this.target) {
         this.coverSearched = false;
         if (this.coverPhase !== 'none') this._dropCover();
+        if (this._partnerLive() && this.partner.target !== best) this._callout(); // mate doesn't have him yet
         this.target = best;
         this.react = g.match.diff.reaction * (0.8 + Math.random() * 0.5);
         this.settle = 2.4;
@@ -346,6 +355,12 @@ export class Bot {
     if (!this._goto(c.x, c.z)) this._dropCover();
   }
 
+  _endFlank() {
+    this.flankT = 0;
+    this.flankPos = null;
+    this.path = null;
+  }
+
   _dropCover() {
     this.coverPos = null;
     this.coverPeekA = null;
@@ -371,6 +386,81 @@ export class Bot {
       if (!world.blocked(q.x, sEye, q.z, tx, tEye, tz) || !world.blocked(q.x, sEye, q.z, tx, tChest, tz)) return q;
     }
     return null;
+  }
+
+  // ------------------------------------------------------------------ A4 squads
+  _partnerLive() {
+    const p = this.partner;
+    return !!p && p.alive && p.team === this.team;
+  }
+
+  // a flanker that is trailing its pin (on roam, not in a fight)
+  _trailing() {
+    return this.squadRole === 'flank' && this._partnerLive();
+  }
+
+  // a voice from the grunt bank, rate limited so a squad doesn't chatter
+  _callout() {
+    const g = this.game;
+    if (g.time < this.calloutT) return;
+    this.calloutT = g.time + 3.5 + Math.random() * 2;
+    g.audio.play('grunt', { pos: [this.pos.x, this.pos.y + 1.35, this.pos.z], volume: 0.4, ref: 6, callout: true });
+  }
+
+  // A flank spot: 7–11 m round the target, 60°–140° off the pin's bearing, with a clear chest shot.
+  _flankPoint() {
+    const g = this.game;
+    const nav = g.nav;
+    const world = g.world;
+    const t = this.target;
+    const p = this.partner;
+    const tx = t.pos.x;
+    const tz = t.pos.z;
+    const pbx = p.pos.x - tx;
+    const pbz = p.pos.z - tz;
+    const pbl = Math.hypot(pbx, pbz) || 1;
+    const cands = [];
+    for (const r of [7, 9, 11]) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const x = tx + Math.cos(a) * r;
+        const z = tz + Math.sin(a) * r;
+        if (!nav.isWalkable(x, z)) continue;
+        const dx = x - tx;
+        const dz = z - tz;
+        const dl = Math.hypot(dx, dz);
+        const ang = Math.acos(clamp((dx * pbx + dz * pbz) / (dl * pbl), -1, 1));
+        if (ang < 1.0 || ang > 2.4) continue;
+        const dB = Math.hypot(x - this.pos.x, z - this.pos.z);
+        if (dB > 30) continue;
+        const ey = world.floorAt(x, z) + EYE;
+        if (world.blocked(x, ey, z, tx, t.pos.y + 0.95, tz)) continue; // no shot at his chest from there
+        cands.push({ x, z, dB });
+      }
+    }
+    cands.sort((a, b) => a.dB - b.dB);
+    for (const c of cands.slice(0, 6)) {
+      if (this._goto(c.x, c.z)) return { x: c.x, z: c.z };
+    }
+    return null;
+  }
+
+  // A pin on him and a live mate: go round. Returns true when a flank route was started.
+  _tryFlank() {
+    const g = this.game;
+    const t = this.target;
+    const p = this.partner;
+    if (this.squadRole !== 'flank' || !t || !this._partnerLive() || this.flankT > 0 || g.time < this.flankCd) return false;
+    if (!(p.target === t && (p.visible || p.coverPhase !== 'none'))) return false;
+    this.flankCd = g.time + 12;
+    const fp = this._flankPoint();
+    if (!fp) return false;
+    this.coverSearched = true; // the flank is this bot's answer to first contact
+    this.coverCd = g.time + 2.5;
+    this.flankT = 9;
+    this.flankPos = fp;
+    this._callout();
+    return true;
   }
 
   _goto(x, z) {
@@ -426,13 +516,17 @@ export class Bot {
       if (d > want + 9) {
         if (this.coverPhase !== 'none') this._dropCover();
         this.coverSearched = false;
+        this.flankT = 0;
+        this.flankPos = null;
         this._goto(this.target.pos.x, this.target.pos.z);
-      } else if (this.coverPhase !== 'none') {
-        // tucked or running for cover: keep the route
+      } else if (this.coverPhase !== 'none' || this.flankT > 0) {
+        // tucked, running for cover, or going round the side: keep the route
       } else {
         this.path = null;
-        // first contact in range: look for a wall before trading fire in the open
-        if (!this.coverSearched && g.time > this.coverCd) {
+        // A4: a flanker goes round once its pin has him; otherwise first contact looks for a wall
+        if (this._tryFlank()) {
+          // route set
+        } else if (!this.coverSearched && g.time > this.coverCd) {
           this.coverSearched = true;
           this.coverCd = g.time + 2.5;
           const c = this._seekCover();
@@ -462,7 +556,17 @@ export class Bot {
       this.target = null;
       this.coverSearched = false;
       if (this.coverPhase !== 'none') this._dropCover();
-      if (this.idleT <= 0 && (!this.path || this.pi >= this.path.length)) {
+      if (this._trailing()) {
+        // A4: the flanker moves with its pin — trail within ~6 m instead of picking its own goal
+        const pp = this.partner.pos;
+        const dd = Math.hypot(pp.x - this.pos.x, pp.z - this.pos.z);
+        const stale = !this.path || this.pi >= this.path.length || dd > 12 || (dd > 5 && g.time - this.followT > 0.6);
+        if (dd > 5 && stale) {
+          // pursue the pin's current spot, re-aimed often: a stale point is where he *was*
+          this.followT = g.time;
+          if (!this._goto(pp.x + (Math.random() - 0.5) * 3, pp.z + (Math.random() - 0.5) * 3)) this.path = null;
+        }
+      } else if (this.idleT <= 0 && (!this.path || this.pi >= this.path.length)) {
         const goal = this._pickGoal();
         if (!this._goto(goal.x, goal.z)) this.path = null;
       }
@@ -664,6 +768,14 @@ export class Bot {
         this.burst = 0;
       }
     }
+    // A4 flank: ends on arrival, timeout, or when he's gone; re-route if a damage() nulled the path
+    if (this.flankT > 0) {
+      this.flankT -= dt;
+      const fp = this.flankPos;
+      if (!t || !t.alive || this.flankT <= 0 || !fp) this._endFlank();
+      else if (Math.hypot(fp.x - this.pos.x, fp.z - this.pos.z) < 1.0) this._endFlank();
+      else if ((!this.path || this.pi >= this.path.length) && !this._goto(fp.x, fp.z)) this._endFlank();
+    }
     let wx = 0;
     let wz = 0;
     let speed = 0;
@@ -762,7 +874,7 @@ export class Bot {
         const pd = Math.hypot(px, pz);
         if (pd < 0.45) {
           this.pi++;
-          if (this.state === 'roam' && this.pi >= this.path.length) {
+          if (this.state === 'roam' && this.pi >= this.path.length && !this._trailing()) {
             // arrived: stand a moment and look around before moving on
             this.idleT = 1.2 + Math.random() * 1.8;
             this.scanYaw = this.yaw;
@@ -774,7 +886,9 @@ export class Bot {
           // sprint the long leg of a route (weapon in the sprint carry), jog the last stretch
           const lp = this.path[this.path.length - 1];
           const far = Math.hypot(lp.x - this.pos.x, lp.z - this.pos.z) > 8;
-          speed = (this.state === 'hunt' ? (far ? 5.4 : 4.6) : far ? 6.2 : 3.7) * diff.speed;
+          // a trailing flanker sprints to close a gap its short catch-up paths would otherwise jog
+          const catchUp = this._trailing() && Math.hypot(this.partner.pos.x - this.pos.x, this.partner.pos.z - this.pos.z) > 6;
+          speed = (this.state === 'hunt' ? (far ? 5.4 : 4.6) : far || catchUp ? 6.2 : 3.7) * diff.speed;
           wantYaw = Math.atan2(-wx, -wz);
         }
       } else if (this.idleT > 0) {

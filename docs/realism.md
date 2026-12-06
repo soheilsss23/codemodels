@@ -81,7 +81,7 @@ the reference sheets in `image-search/`.
       punishes standing still instead of instant laser.
 - [x] **A2 Tactical tools** — suppressive fire on last-known position, pre-fire corners, grenades.
 - [x] **A3 Cover & peek** — use boxes/walls for peeking, reposition when suppressed.
-- [ ] **A4 Squad behavior** — move in pairs, flank together, callouts (voice lines from grunt/cry bank).
+- [x] **A4 Squad behavior** — move in pairs, flank together, callouts (voice lines from grunt/cry bank).
 - [ ] **A5 Hearing** — bots react to nearby footsteps and gunfire, not just line of sight.
 
 ## Au — Audio

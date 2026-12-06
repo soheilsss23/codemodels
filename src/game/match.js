@@ -50,6 +50,19 @@ export class Match {
     for (const n of pick(NAMES.blue, MATCH.teamSize - 1)) this.bots.push(new Bot(g, 'blue', n));
     for (const n of pick(NAMES.red, MATCH.teamSize)) this.bots.push(new Bot(g, 'red', n));
     g.combatants = [g.player, ...this.bots];
+    // A4 squads: within a team, bots pair up in order — the first pins (cover & peek), the second flanks
+    for (const b of this.bots) { b.partner = null; b.squadRole = 'solo'; }
+    for (const team of ['blue', 'red']) {
+      const mates = this.bots.filter((b) => b.team === team);
+      for (let i = 0; i + 1 < mates.length; i += 2) {
+        const a = mates[i];
+        const c = mates[i + 1];
+        a.partner = c;
+        c.partner = a;
+        a.squadRole = 'pin';
+        c.squadRole = 'flank';
+      }
+    }
     // initial deployment: one soldier per spawn point, nobody on top of anybody
     const slots = { blue: g.level.spawns.blue.slice().sort(() => Math.random() - 0.5), red: g.level.spawns.red.slice().sort(() => Math.random() - 0.5) };
     let bi = 0;
