@@ -80,7 +80,9 @@ export function wbox(g, f, u0, u1, v0, v1, d0, d1, opt) {
   const za = Math.min(z0, z1);
   const xb = Math.max(x0, x1);
   const zb = Math.max(z0, z1);
-  if (opt && opt.bevel !== undefined) g.rbox(xa, v0, za, xb - xa, v1 - v0, zb - za, opt);
+  // rbox wants a CENTRE and positive sizes — passing the min-corner as cy drew every
+  // bevelled fixture (shutters, doors, steps, treads) half-buried below the floor.
+  if (opt && opt.bevel !== undefined) g.rbox((xa + xb) / 2, (v0 + v1) / 2, (za + zb) / 2, xb - xa, v1 - v0, zb - za, opt);
   else g.boxB(xa, v0, za, xb, v1, zb, opt);
 }
 
@@ -241,8 +243,19 @@ export class Kit {
     const fr = this.g('wood');
     const fc = o.frame || FRAME;
     const curtain = this.rng.chance(0.22);
-    const bright = curtain ? 1.5 : this.rng.range(0.75, 1.15);
-    wbox(this.g('glass'), f, op.u0 - 0.02, op.u1 + 0.02, op.v0 - 0.02, op.v1 + 0.02, D, D + 0.03, { color: curtain ? [bright, bright * 0.9, bright * 0.7] : [bright, bright, bright * 1.03] });
+    const lit = !curtain && this.rng.chance(0.12);
+    // a dim room behind the glass: back wall, optional furniture mass, curtain or lamplight
+    const v = this.rng.range(0.035, 0.1);
+    const room = curtain ? [0.5, 0.4, 0.31] : lit ? [0.52, 0.38, 0.22] : [v, v * 1.05, v * 1.3];
+    const dk = this.g('dark');
+    wbox(dk, f, op.u0 - 0.05, op.u1 + 0.05, op.v0 - 0.05, op.v1 + 0.05, 0.265, 0.285, { color: room, ao: 1 });
+    if (!curtain && !lit && this.rng.chance(0.45)) {
+      const fv = v * 0.55;
+      wbox(dk, f, op.u0, op.u1, op.v0, op.v0 + this.rng.range(0.35, 0.7), 0.238, 0.262, { color: [fv, fv * 1.05, fv * 1.2], ao: 1 });
+    }
+    if (curtain) wbox(dk, f, op.u0 - 0.02, op.u1 + 0.02, op.v0 - 0.02, op.v1 + 0.02, 0.24, 0.256, { color: [0.46, 0.36, 0.27], ao: 1 });
+    const gTint = this.rng.range(0.86, 1.04);
+    wbox(this.g('glass'), f, op.u0 - 0.02, op.u1 + 0.02, op.v0 - 0.02, op.v1 + 0.02, D, D + 0.03, { color: [gTint * 0.95, gTint * 0.98, gTint * 1.04] });
     const fo = { color: fc, tile: 1, ao: 1 };
     wbox(fr, f, op.u0, op.u1, op.v0, op.v0 + t, D - 0.05, D, fo);
     wbox(fr, f, op.u0, op.u1, op.v1 - t, op.v1, D - 0.05, D, fo);
@@ -300,11 +313,14 @@ export class Kit {
   _door(f, op, o) {
     const fr = this.g('wood');
     const col = o.door || this.rng.pick(DOORS);
-    wboxR(fr, f, op.u0 + 0.06, op.u1 - 0.06, 0, op.v1 - 0.06, 0.1, 0.15, { color: col, tile: 1.5, ao: 0.85 });
+    // recessed leaf: frame lines a 17 cm reveal, dark room seals behind it
+    wboxR(fr, f, op.u0 + 0.06, op.u1 - 0.06, 0, op.v1 - 0.06, 0.165, 0.215, { color: col, tile: 1.5, ao: 0.85 });
+    const roomCol = this.rng.chance(0.1) ? [0.4, 0.28, 0.16] : [0.045, 0.04, 0.05];
+    wbox(this.g('dark'), f, op.u0 - 0.05, op.u1 + 0.05, -0.02, op.v1 + 0.05, 0.176, 0.278, { color: roomCol, ao: 1 });
     const fo = { color: FRAME, tile: 1, ao: 1 };
-    wboxR(fr, f, op.u0, op.u0 + 0.07, 0, op.v1, 0.02, 0.16, fo);
-    wboxR(fr, f, op.u1 - 0.07, op.u1, 0, op.v1, 0.02, 0.16, fo);
-    wboxR(fr, f, op.u0, op.u1, op.v1 - 0.07, op.v1, 0.02, 0.16, fo);
+    wboxR(fr, f, op.u0, op.u0 + 0.07, 0, op.v1, 0.02, 0.175, fo);
+    wboxR(fr, f, op.u1 - 0.07, op.u1, 0, op.v1, 0.02, 0.175, fo);
+    wboxR(fr, f, op.u0, op.u1, op.v1 - 0.07, op.v1, 0.02, 0.175, fo);
     wbox(this.g('concrete'), f, op.u0 - 0.25, op.u1 + 0.25, 0, 0.16, -0.55, 0, { color: SILL, tile: 2, ao: 1 });
     const cx = f.dir === 'x' ? f.ox + (op.u0 + op.u1) / 2 : f.ox - f.sign * 0.27;
     const cz = f.dir === 'x' ? f.oz - f.sign * 0.27 : f.oz + (op.u0 + op.u1) / 2;
@@ -316,6 +332,8 @@ export class Kit {
   _shop(f, op, o) {
     const dd = op.dd || {};
     wboxR(this.g('corr'), f, op.u0, op.u1, 0, op.v1, 0.1, 0.16, { color: dd.col || lin(0x8d989c), tile: 1.2, ao: 0.8 });
+    // dark interior behind the shutter (seals the wall cut at grazing angles)
+    wbox(this.g('dark'), f, op.u0 - 0.05, op.u1 + 0.05, -0.02, op.v1 + 0.05, 0.176, 0.278, { color: [0.05, 0.045, 0.05], ao: 1 });
     const s = dd.sign || this.rng.pick(SIGNS);
     this.sign(f, (op.u0 + op.u1) / 2, op.v1 + 0.6, op.u1 - op.u0 + 0.4, 0.72, s[0], s[1], s[2]);
     this.awning(f, op.u0 - 0.25, op.u1 + 0.25, op.v1 + 0.2, dd.awning || this.rng.pick(AWNINGS));
@@ -433,7 +451,10 @@ export class Kit {
       this.wall(mat, tint, f, h, 0.28, lod ? [] : ops, { tile: o.tile || 2.4 });
       if (lod) {
         for (const op of ops) {
-          if (op.kind === 'window') wbox(this.g('glass'), f, op.u0, op.u1, op.v0, op.v1, -0.03, 0, { color: [0.8, 0.85, 0.9] });
+          if (op.kind === 'window') {
+            wbox(this.g('glass'), f, op.u0, op.u1, op.v0, op.v1, -0.03, 0, { color: [0.8, 0.85, 0.9] });
+            wbox(this.g('dark'), f, op.u0 - 0.02, op.u1 + 0.02, op.v0 - 0.02, op.v1 + 0.02, 0.01, 0.05, { color: [0.05, 0.055, 0.075], ao: 1 });
+          }
         }
         continue;
       }

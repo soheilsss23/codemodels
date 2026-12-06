@@ -59,7 +59,7 @@ the reference sheets in `image-search/`.
       a low lift curve (0–0.3) at 1.8× amplitude. Palm wind A/B diff 63,790 px.
       Tris 217112 → 221566. Shots: `shots/e3_palms.png`, `e3_bush.png`.
 - [x] **E4 Vehicles** — more wrecks, damaged bodywork, flat tires, doors ajar. (`car()` wreck/door/flat: crumpled hood, dark glass, knocked-out lamp, ajar door; 5 wrecks placed; plus shot.mjs compositor-sync fix)
-- [ ] **E5 Doorways & interiors** — recessed doors, dark interior planes behind windows.
+- [x] **E5 Doorways & interiors** — recessed doors, dark interior planes behind windows. (transparent glass + dim-room/curtain/lit planes, recessed door leaves + interior seals, shop interior planes; **fix: wbox bevel path passed min-corner y as rbox centre — shutters/doors/steps drew half-buried & see-through; shot.mjs now captures via same-task toDataURL**) 
 - [ ] **Ground blending** — worn sand↔pavement transitions, chipped curbs.
 
 ## C — Characters (soldiers)

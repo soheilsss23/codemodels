@@ -17,13 +17,17 @@ try {
   await page.waitForFunction('window.__ready === true', { timeout: 240000 });
   for (const s of shots) {
     if (s.eval) { const r = await page.evaluate(s.eval); if (r !== undefined) console.log('eval:', JSON.stringify(r)); }
-    if (s.x !== undefined) await page.evaluate((s) => window.__dbg.view(s.x, s.y, s.z, s.yaw || 0, s.pitch || 0), s);
-    const ms = await page.evaluate((n) => { const t = performance.now(); window.__dbg.render(n); return performance.now() - t; }, s.frames || 2);
-    // wait for the WebGL frame to actually reach the compositor — otherwise the screenshot
-    // captures the previously presented frame (split-evaluate runs made this reliably wrong)
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    await page.screenshot({ path: `shots/${s.name}.png` });
-    console.log(`shot ${s.name}: ${ms.toFixed(0)}ms for ${s.frames || 2} frames`);
+    // view + render + readback in ONE synchronous task: page.screenshot races the WebGL
+    // present and can return the previous frame (off-by-one / stale menu frame).
+    const r = await page.evaluate((s) => {
+      if (s.x !== undefined) window.__dbg.view(s.x, s.y, s.z, s.yaw || 0, s.pitch || 0, s.fov || 0);
+      const t = performance.now();
+      window.__dbg.render(s.frames || 2);
+      const ms = performance.now() - t;
+      return { ms, png: document.getElementById('game').toDataURL('image/png') };
+    }, s);
+    fs.writeFileSync(`shots/${s.name}.png`, Buffer.from(r.png.split(',')[1], 'base64'));
+    console.log(`shot ${s.name}: ${r.ms.toFixed(0)}ms for ${s.frames || 2} frames`);
   }
   if (errors.length) { console.log('ERRORS:', errors.length); code = 1; }
 } catch (e) {

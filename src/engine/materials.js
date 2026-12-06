@@ -201,7 +201,9 @@ export function createMaterials(tex) {
   pair('burlap', std(S.burlap, { grime: false }));
   pair('fabric', (l) => windify(std(S.fabric, { grime: false, side: THREE.DoubleSide })(l)));
   pair('camo', std(S.camo, { grime: false }));
-  pair('glass', plain({ color: 0x46586a, roughness: 0.07, metalness: 1, envMapIntensity: 1.3 }, { color: 0x8ea2b4 }));
+  // windows are see-through: a dim room plane sits behind the pane (kit._window), so the
+  // glass must blend — depthWrite off keeps pane-vs-pane sorting harmless.
+  pair('glass', plain({ color: 0x46586a, roughness: 0.07, metalness: 1, envMapIntensity: 1.3, transparent: true, opacity: 0.55, depthWrite: false }, { color: 0x8ea2b4, transparent: true, opacity: 0.55, depthWrite: false }));
   pair('dark', plain({ color: 0xffffff, roughness: 0.55, metalness: 0.55 }, { color: 0xcfcfcf }));
   pair('frond', (l) => windify(plain({ map: P.frond, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 })(l)));
   pair('grass', (l) => windify(plain({ map: P.grass, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 })(l), 0.0, 0.3, 1.8));
