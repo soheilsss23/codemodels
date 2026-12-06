@@ -336,6 +336,19 @@ function buildParts(team, vi = 0) {
     chest.rbox(0, 0.243, 0.12, 0.085, 0.02, 0.016, { color: web, bevel: 0.005 });
     tube(chest, [[0.235, 0, 0.006, 0.078, 0.068], [0.29, 0, 0.002, 0.06, 0.058]], { color: shirt, seg: 10 });
   });
+  const bandolier = new GeoBuilder(); // C2: a shell bandolier, shoulder to opposite hip (shotgun)
+  {
+    const pouch = C(DARK);
+    const brass = C([0.34, 0.25, 0.09]);
+    for (let i = 0; i < 7; i++) {
+      const u = i / 6;
+      const x = -0.09 + u * 0.18;
+      const y = 0.2 - u * 0.2;
+      bandolier.rbox(x, y, -0.15, 0.03, 0.04, 0.026, { color: pouch, bevel: 0.005 });
+      bandolier.box(x, y + 0.024, -0.15, 0.012, 0.008, 0.012, { color: brass });
+    }
+    bandolier.box(0, 0.1, -0.138, 0.28, 0.024, 0.005, { color: web, rz: Math.atan2(-0.2, 0.18) });
+  }
   const chestK = new GeoBuilder();
   chestK.box(0, 0.176, -0.1535, 0.075, 0.028, 0.004, { color: WHITE });
   chestK.box(0, 0.215, 0.1305, 0.13, 0.04, 0.004, { color: WHITE });
@@ -349,6 +362,8 @@ function buildParts(team, vi = 0) {
 
   // ---------- head: face, helmet, headset ----------
   const head = new GeoBuilder();
+  const shroud = new GeoBuilder(); // C2: NVG shroud + counterweight — the SMG's cut-down helmet leaves them off
+  const earpro = new GeoBuilder(); // C2: shotgun ear protection
   // A band of boxes along a superellipse arc (the shape of the head's cross-section), for wrap-around
   // eyewear. pts are [x, z] pairs; `notch` lifts the middle segments clear of the nose.
   const band = (g, pts, y, h, t, col, notch = 0) => {
@@ -425,9 +440,9 @@ function buildParts(team, vi = 0) {
     tube(head, [[0.112, 0, 0.012, 0.1, 0.124, 0.25], [0.15, 0, 0.012, 0.104, 0.127, 0.2], [0.19, 0, 0.012, 0.103, 0.125, 0.15], [0.222, 0, 0.012, 0.09, 0.111, 0.1], [0.245, 0, 0.012, 0.064, 0.08, 0.05], [0.256, 0, 0.012, 0.03, 0.038]], { color: hc, seg: 20, capTop: true });
     tube(head, [[0.105, 0, 0.012, 0.1015, 0.1255, 0.25], [0.118, 0, 0.012, 0.1015, 0.1255, 0.25]], { color: mulc(hc, 0.55), seg: 20 });
     head.box(0, 0.2555, 0.02, 0.05, 0.004, 0.06, { color: mulc(hc, 1.7) });
-    head.rbox(0, 0.166, -0.117, 0.05, 0.045, 0.014, { color: dark, bevel: 0.004 });
-    head.box(0, 0.166, -0.126, 0.028, 0.02, 0.006, { color: C([0.06, 0.06, 0.06]) });
-    head.rbox(0, 0.138, 0.137, 0.075, 0.05, 0.024, { color: dark, bevel: 0.006 });
+    shroud.rbox(0, 0.166, -0.117, 0.05, 0.045, 0.014, { color: dark, bevel: 0.004 });
+    shroud.box(0, 0.166, -0.126, 0.028, 0.02, 0.006, { color: C([0.06, 0.06, 0.06]) });
+    shroud.rbox(0, 0.138, 0.137, 0.075, 0.05, 0.024, { color: dark, bevel: 0.006 });
     for (const sx of [-1, 1]) {
       head.rbox(sx * 0.1045, 0.134, 0.02, 0.008, 0.02, 0.13, { color: dark, bevel: 0.003 });
       head.box(sx * 0.1035, 0.196, 0.02, 0.004, 0.03, 0.07, { color: mulc(hc, 1.7) });
@@ -437,6 +452,11 @@ function buildParts(team, vi = 0) {
       head.rbox(sx * 0.09, 0.07, 0.022, 0.03, 0.076, 0.064, { color: C([0.03, 0.032, 0.03]), bevel: 0.012 });
       head.box(sx * 0.106, 0.07, 0.022, 0.004, 0.05, 0.04, { color: dark });
       head.box(sx * 0.101, 0.116, 0.03, 0.008, 0.04, 0.012, { color: dark });
+    }
+    for (const sx of [-1, 1]) {
+      // ear pro: a stiff cup over each ear, a shade wider than the headset cup underneath
+      earpro.rbox(sx * 0.1, 0.075, 0.0, 0.036, 0.1, 0.095, { color: C([0.03, 0.03, 0.028]), bevel: 0.014 });
+      earpro.rbox(sx * 0.1, 0.075, 0.0, 0.01, 0.06, 0.06, { color: C([0.12, 0.11, 0.09]), bevel: 0.004 }); // pad seam
     }
     head.rbox(0, -0.03, mask ? -0.084 : -0.1, 0.07, 0.018, 0.03, { color: dark, bevel: 0.006 });
     // boom microphone on the left
@@ -575,6 +595,9 @@ function buildParts(team, vi = 0) {
     neck: B(neck),
     head: B(head),
     headK: B(headK),
+    shroud: B(shroud),
+    earpro: B(earpro),
+    bandolier: B(bandolier),
     glass: B(glass),
     lens: B(lens),
     armL: B(aL),
@@ -794,6 +817,8 @@ export class SoldierModel {
     mk(P.neck, body, this.neck);
     mk(P.head, body, this.head);
     mk(P.headK, accent, this.head);
+    // C2 class gear: toggled by weapon in setWeapon()
+    this.gear = { shroud: mk(P.shroud, body, this.head), earpro: mk(P.earpro, body, this.head), bandolier: mk(P.bandolier, body, this.chest) };
     mk(P.glass, M.glass, this.head);
     if (team === 'red') mk(P.lens, M.lens, this.head);
     const arm = (side, geo, kgeo, handGeo) => {
@@ -870,6 +895,10 @@ export class SoldierModel {
 
   /** Swap the weapon the soldier carries (ar / smg / shotgun). */
   setWeapon(id) {
+    // C2 silhouettes: AR = full high-cut helmet; SMG = cut-down helmet; shotgun = ear pro + shell bandolier
+    this.gear.shroud.visible = id !== 'smg';
+    this.gear.earpro.visible = id === 'shotgun';
+    this.gear.bandolier.visible = id === 'shotgun';
     const G = botGun(id);
     this.gun.geometry = G.geometry;
     this.wGrip = G.grip;

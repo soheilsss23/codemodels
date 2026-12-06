@@ -64,7 +64,7 @@ the reference sheets in `image-search/`.
 
 ## C — Characters (soldiers)
 - [x] **C1 Faces** — eye/brow geometry, better skin shading at close range.
-- [ ] **C2 Silhouettes** — distinct gear per class: helmet types, vests, packs, ear pro.
+- [x] **C2 Silhouettes** — distinct gear per class: helmet types, vests, packs, ear pro.
 - [ ] **C3 Hit reactions** — flinch by hit location, stagger on heavy rounds, distinct deaths
       (headshot snap vs body collapse).
 - [ ] **C4 Idle & move life** — breathing, weapon-ready shifts, lean into turns, weight transfer.
