@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Input } from '../engine/input.js';
 import { AudioSys } from '../engine/audio.js';
 import { Effects } from './effects.js';
+import { Grenades } from './grenade.js';
 import { Player } from './player.js';
 import { Arsenal } from './arsenal.js';
 import { ModelPool, BlobShadows } from './soldier.js';
@@ -58,6 +59,7 @@ export class Game {
     this.dust = new DustMotes(this.scene);
     this.effects = new Effects(this.scene, this.sprites, this.audio);
     this.effects.floorY = (x, z) => this.world.floorAt(x, z, this.player.pos.y + 0.4);
+    this.grenades = new Grenades(this);
     this.combatants = [null];
     this.match = new Match(this);
     this.player = new Player(this);
@@ -326,6 +328,7 @@ export class Game {
     this.pool.update(dt);
     this.blobs.update(dt);
     this.effects.update(dt, cam);
+    this.grenades.update(dt);
     this.audio.setListener(cam);
     if (this.freeCam) {
       const f = this.freeCam;

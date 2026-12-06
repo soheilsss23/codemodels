@@ -30,6 +30,7 @@ export class Match {
     this.bots.length = 0;
     this.tokens.clear();
     g.effects.clear();
+    g.grenades.clear();
     this.intel.blue.t = this.intel.red.t = -100;
     g.player.alive = false;
     g.combatants = [g.player];

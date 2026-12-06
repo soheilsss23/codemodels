@@ -7,6 +7,7 @@ import { MATCH, WEAPONS } from '../config.js';
 import { clamp, damp, dampAngle, angleDelta } from '../engine/util.js';
 import { raySphere, rayCylinder } from './hit.js';
 import { fireBullet } from './combat.js';
+import { NADE_G } from './grenade.js';
 
 const EYE = 1.62;
 const KNEEL_DROP = 0.44; // how far the eyes sink when the soldier kneels
@@ -77,6 +78,9 @@ export class Bot {
     this.scanPh = 0;
     this.ammo = 0;
     this.reloadT = 0;
+    this.nades = 2; // A2: frags carried this life
+    this.nadeCd = 8 + Math.random() * 14; // never opens a round with a grenade
+    this.throwT = 0; // >0 while the arm comes over: no firing
     this._sw = [false, false]; // foot swing states, to hear the plant
     this.gruntT = -100;
   }
@@ -156,7 +160,9 @@ export class Bot {
       this.attacker = attacker;
       this.target = attacker;
       this.seenT = g.time;
-      this.lastSeen.set(attacker.pos.x, attacker.pos.z);
+      // NB: Vector3.set is (x, y, z) — the 2-arg form used to drop world-z into .y and leave .z
+      // pinned at 0, so hunt paths and remembered-position aim went to (x, 0).
+      this.lastSeen.set(attacker.pos.x, attacker.pos.y, attacker.pos.z);
       this.react = Math.min(this.react || 9, g.match.diff.reaction * 0.7);
       this.path = null;
     }
@@ -249,7 +255,7 @@ export class Bot {
       }
       this.visible = true;
       this.seenT = g.time;
-      this.lastSeen.set(best.pos.x, best.pos.z);
+      this.lastSeen.set(best.pos.x, best.pos.y, best.pos.z);
       g.match.report(this.team, best.pos.x, best.pos.z);
       if (best.isPlayer) {
         if (!this.token) {
@@ -308,6 +314,15 @@ export class Bot {
       }
     } else if (this.target && g.time - this.seenT < 5) {
       this.state = 'hunt';
+      // A2: he ducked behind something solid — walk a frag over there instead of chasing blind.
+      if (this.nades > 0 && this.nadeCd <= 0 && this.reloadT <= 0 && g.time - this.seenT < 3.5) {
+        const lx = this.lastSeen.x - this.pos.x;
+        const lz = this.lastSeen.z - this.pos.z;
+        const ld = Math.hypot(lx, lz);
+        if (ld > 9 && ld < 34 &&
+            g.world.blocked(this.pos.x, this.pos.y + this.eye, this.pos.z, this.lastSeen.x, this.lastSeen.y + 1.15, this.lastSeen.z) &&
+            Math.random() < 0.4) this._throwNade();
+      }
       if (!this.path || this.pi >= this.path.length || Math.hypot(this.lastSeen.x - this.pos.x, this.lastSeen.z - this.pos.z) < 2.5) {
         if (!this._goto(this.lastSeen.x, this.lastSeen.z)) this.target = null;
       }
@@ -378,7 +393,10 @@ export class Bot {
     });
   }
 
-  _shoot() {
+  // ax/ay/az + errMul are optional: with no aim point the round goes at the current target
+  // (the live fire-control path); with them it goes at a remembered spot with a wider spread
+  // (A2 suppressive fire / pre-fire on the last-known position).
+  _shoot(ax, ay, az, errMul) {
     const g = this.game;
     const t = this.target;
     const def = this.def;
@@ -386,21 +404,29 @@ export class Bot {
     const ex = this.pos.x;
     const ey = this.pos.y + this.eye;
     const ez = this.pos.z;
-    const tDrop = t.model ? KNEEL_DROP * t.model.crouchS : 0;
-    const ty = t.pos.y + (t.isPlayer ? t.eye * 0.8 : (this.aimHead ? 1.6 : 1.22) - tDrop * (this.aimHead ? 1 : 0.75));
-    let dx = t.pos.x - ex;
-    let dy = ty - ey;
-    let dz = t.pos.z - ez;
+    let dx, dy, dz;
+    if (ax === undefined) {
+      const tDrop = t.model ? KNEEL_DROP * t.model.crouchS : 0;
+      const ty = t.pos.y + (t.isPlayer ? t.eye * 0.8 : (this.aimHead ? 1.6 : 1.22) - tDrop * (this.aimHead ? 1 : 0.75));
+      dx = t.pos.x - ex;
+      dy = ty - ey;
+      dz = t.pos.z - ez;
+    } else {
+      dx = ax - ex;
+      dy = ay - ey;
+      dz = az - ez;
+    }
     let l = Math.hypot(dx, dy, dz) || 1;
     dx /= l;
     dy /= l;
     dz /= l;
-    const tv = Math.hypot(t.vel.x, t.vel.z);
+    const tv = t ? Math.hypot(t.vel.x, t.vel.z) : 0;
     // A1 marksmanship: patient aim converges on a still target (trackT), each extra round in a
     // burst walks a little further off, and the per-difficulty aimErr is the floor underneath.
-    const conv = 1 - 0.45 * Math.min(1, this.trackT / 1.6);
+    // Spot shots (A2 suppress) never converge — there is nobody in the sights to walk onto.
+    const conv = ax === undefined ? 1 - 0.45 * Math.min(1, this.trackT / 1.6) : 1;
     const drift = 1 + Math.min(0.6, this.shotIdx * 0.1);
-    const err = diff.aimErr * this.settle * conv * drift * (1 + tv * 0.11) * (1 + this.speed * 0.14) * (def.id === 'shotgun' ? 1.5 : 1);
+    const err = diff.aimErr * this.settle * conv * drift * (1 + tv * 0.11) * (1 + this.speed * 0.14) * (def.id === 'shotgun' ? 1.5 : 1) * (errMul || 1);
     dx += gauss() * err;
     dy += gauss() * err * 0.7;
     dz += gauss() * err;
@@ -408,7 +434,7 @@ export class Bot {
     dx /= l;
     dy /= l;
     dz /= l;
-    const mul = t.isPlayer ? diff.dmgMul : 0.75;
+    const mul = t && t.isPlayer ? diff.dmgMul : 0.75;
     const res = fireBullet(g, this, ex, ey, ez, dx, dy, dz, def, mul);
     this.model.muzzleWorld(_m);
     g.effects.muzzle(_m.x, _m.y, _m.z, dx, dy, dz, def.id === 'shotgun' ? 1.3 : 0.9);
@@ -427,6 +453,31 @@ export class Bot {
     }
   }
 
+  // A2: a round at the remembered position — no line of sight, no convergence, wide spread.
+  _suppress() {
+    this._shoot(this.lastSeen.x, this.lastSeen.y + 1.15, this.lastSeen.z, 2.6);
+  }
+
+  // A2: lob a frag at the last-known position (ballistic arc solved for a fixed flight time).
+  _throwNade() {
+    const g = this.game;
+    this.nades--;
+    this.nadeCd = 14 + Math.random() * 12;
+    this.throwT = 0.75; // the arm comes over: no firing for three quarters of a second
+    const sx = this.pos.x;
+    const sy = this.pos.y + this.eye - 0.1;
+    const sz = this.pos.z;
+    const tx = this.lastSeen.x + (Math.random() - 0.5) * 3; // ±1.5 m scatter
+    const tz = this.lastSeen.z + (Math.random() - 0.5) * 3;
+    const ty = g.world.floorAt(tx, tz);
+    const dx = tx - sx;
+    const dy = ty - sy;
+    const dz = tz - sz;
+    const T = clamp(Math.hypot(dx, dz) / 16, 0.7, 1.5); // flight time by distance
+    g.grenades.spawn(this, sx, sy, sz, dx / T, (dy + 0.5 * NADE_G * T * T) / T, dz / T);
+    g.audio.play('pin', { pos: [sx, sy, sz], volume: 0.6, ref: 6 });
+  }
+
   update(dt) {
     const g = this.game;
     if (!this.alive) {
@@ -435,6 +486,8 @@ export class Bot {
       return;
     }
     this.spawnProt = Math.max(0, this.spawnProt - dt);
+    if (this.throwT > 0) this.throwT = Math.max(0, this.throwT - dt);
+    if (this.nadeCd > 0) this.nadeCd = Math.max(0, this.nadeCd - dt);
     if (this.reloadT > 0) {
       this.reloadT -= dt;
       if (this.reloadT <= 0) {
@@ -518,7 +571,7 @@ export class Bot {
       // fire control
       this.react -= dt;
       this.settle = Math.max(1, this.settle - dt * 1.5);
-      const mayFire = this.visible && this.react <= 0 && facing < 0.22 && this.reloadT <= 0 && (!t.isPlayer || this.token) && d < 72;
+      const mayFire = this.visible && this.react <= 0 && facing < 0.22 && this.reloadT <= 0 && this.throwT <= 0 && (!t.isPlayer || this.token) && d < 72;
       if (mayFire) {
         if (this.burst <= 0) {
           this.pauseT -= dt;
@@ -576,6 +629,43 @@ export class Bot {
         this.stuckZ = this.pos.z;
       }
       this.settle = Math.max(1, this.settle - dt);
+    }
+    // A2 tactical: suppressive fire on the last-known position while he's out of sight, and a
+    // pre-fire as he closes on the corner where he vanished. Not aimed at HIM — aimed where he
+    // was, wide (errMul), and only while the memory is fresh.
+    if (this.state === 'hunt' && t && t.alive && !this.visible && g.time - this.seenT < 4.5 &&
+        this.reloadT <= 0 && this.ammo > 0 && this.throwT <= 0 && (!t.isPlayer || this.token)) {
+      const lx = this.lastSeen.x - this.pos.x;
+      const lz = this.lastSeen.z - this.pos.z;
+      const ld = Math.hypot(lx, lz) || 1;
+      if (ld < 48) {
+        const aimYaw = Math.atan2(-lx, -lz);
+        const facing = Math.abs(angleDelta(this.yaw, aimYaw));
+        const prefire = ld < 13; // close: he's right around that corner — start spraying it now
+        if (prefire) wantYaw = aimYaw; // swing onto the spot even mid-path
+        else if (Math.abs(angleDelta(wantYaw, aimYaw)) < 1.0) wantYaw = aimYaw; // far: only if already heading that way
+        wantPitch = clamp(Math.atan2(this.lastSeen.y + 1.15 - (this.pos.y + this.eye), ld), -1, 1);
+        this.trackT = Math.max(0, this.trackT - dt * 1.5);
+        const gate = prefire ? 1.0 : 0.6;
+        if (facing < gate) {
+          if (this.burst <= 0) {
+            this.pauseT -= dt;
+            if (this.pauseT <= 0) {
+              this.burst = diff.burst[0] + ((Math.random() * (diff.burst[1] - diff.burst[0] + 1)) | 0);
+              this.shotT = 0;
+              this.shotIdx = 0;
+              this.settle = Math.max(this.settle, 1.3);
+            }
+          } else {
+            this.shotT -= dt;
+            if (this.shotT <= 0) {
+              this._suppress();
+              this.shotT += 60 / (this.def.rpm * 0.88);
+              if (--this.burst <= 0) this.pauseT = diff.pause[0] + Math.random() * (diff.pause[1] - diff.pause[0]);
+            }
+          }
+        }
+      }
     }
     // turn like a person: quick, but never an instant snap (the feet have to follow)
     const turnMax = (this.kneel ? 3 : this.state === 'fight' ? 9.5 : 7.5) * (0.8 + 0.2 * diff.speed) * dt; // a kneeling soldier pivots slowly
