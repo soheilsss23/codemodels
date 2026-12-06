@@ -60,7 +60,7 @@ the reference sheets in `image-search/`.
       Tris 217112 → 221566. Shots: `shots/e3_palms.png`, `e3_bush.png`.
 - [x] **E4 Vehicles** — more wrecks, damaged bodywork, flat tires, doors ajar. (`car()` wreck/door/flat: crumpled hood, dark glass, knocked-out lamp, ajar door; 5 wrecks placed; plus shot.mjs compositor-sync fix)
 - [x] **E5 Doorways & interiors** — recessed doors, dark interior planes behind windows. (transparent glass + dim-room/curtain/lit planes, recessed door leaves + interior seals, shop interior planes; **fix: wbox bevel path passed min-corner y as rbox centre — shutters/doors/steps drew half-buried & see-through; shot.mjs now captures via same-task toDataURL**) 
-- [ ] **Ground blending** — worn sand↔pavement transitions, chipped curbs.
+- [x] **Ground blending** — worn sand↔pavement transitions, chipped curbs. (segmented `kerbRun` — 1.0–1.8 m stones, joints, ~9% missing→rubble, ~26% chipped; 19 sand drifts at avenue/road ends, alley mouths, plaza edges; **capture fix: `preserveDrawingBuffer:true` + shot.mjs warm-up + page.screenshot + on-image cam stamp**)
 
 ## C — Characters (soldiers)
 - [ ] **C1 Faces** — eye/brow geometry, better skin shading at close range.

@@ -15,18 +15,33 @@ let code = 0;
 try {
   const { page, errors } = await openPage(browser, `http://localhost:${PORT}/?${query}`);
   await page.waitForFunction('window.__ready === true', { timeout: 240000 });
+  // warm-up: the first render after load can leave the spawn frame in the buffer
+  await page.evaluate(() => window.__dbg.render(2));
   for (const s of shots) {
     if (s.eval) { const r = await page.evaluate(s.eval); if (r !== undefined) console.log('eval:', JSON.stringify(r)); }
-    // view + render + readback in ONE synchronous task: page.screenshot races the WebGL
-    // present and can return the previous frame (off-by-one / stale menu frame).
+    // view first (own task — proven pattern), then render; capture with page.screenshot:
+    // it composites pending GL draws, while toDataURL can lag a committed frame behind.
+    if (s.x !== undefined) await page.evaluate((s) => window.__dbg.view(s.x, s.y, s.z, s.yaw || 0, s.pitch || 0, s.fov || 0), s);
     const r = await page.evaluate((s) => {
-      if (s.x !== undefined) window.__dbg.view(s.x, s.y, s.z, s.yaw || 0, s.pitch || 0, s.fov || 0);
       const t = performance.now();
       window.__dbg.render(s.frames || 2);
       const ms = performance.now() - t;
-      return { ms, png: document.getElementById('game').toDataURL('image/png') };
+      const cam = window.__dbg.camera;
+      return { ms, cam: [cam.position.x, cam.position.y, cam.position.z, +cam.rotation.y.toFixed(3)] };
     }, s);
-    fs.writeFileSync(`shots/${s.name}.png`, Buffer.from(r.png.split(',')[1], 'base64'));
+    console.log('  cam', JSON.stringify(r.cam));
+    // stamp the camera onto the image itself so every shot is self-verifying
+    await page.evaluate((txt) => {
+      let d = document.getElementById('__shotcam');
+      if (!d) {
+        d = document.createElement('div');
+        d.id = '__shotcam';
+        d.style.cssText = 'position:fixed;left:8px;bottom:64px;z-index:99;background:rgba(0,0,0,.75);color:#7f7;font:15px monospace;padding:3px 6px;';
+        document.body.appendChild(d);
+      }
+      d.textContent = 'cam ' + txt;
+    }, JSON.stringify(r.cam));
+    await page.screenshot({ path: `shots/${s.name}.png` });
     console.log(`shot ${s.name}: ${r.ms.toFixed(0)}ms for ${s.frames || 2} frames`);
   }
   if (errors.length) { console.log('ERRORS:', errors.length); code = 1; }

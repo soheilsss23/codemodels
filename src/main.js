@@ -29,7 +29,9 @@ const fill = boot.querySelector('#loadfill');
 const label = boot.querySelector('#loadlabel');
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+// preserveDrawingBuffer: screenshot tools read the canvas with toDataURL right after a draw;
+// without it Chrome can hand back the previously presented frame instead of the current one.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 // software rasterisers (no GPU): start at the bottom of the quality ladder with cheap geometry and
 // the lite material set; the governor can still climb if the frame rate allows
 const glInfo = (() => {

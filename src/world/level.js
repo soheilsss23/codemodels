@@ -30,15 +30,53 @@ export function buildLevel(scene, mats) {
   k.g('paving').boxB(-15, -0.1, -11, 15, 0.035, 11, { tile: 3 });
   roadRects.push([-15, -11, 15, 11]);
   // sidewalk with a raised kerb stone along the road edge (e / w / n / s)
+  // E6: the kerb is laid as individual stones — joints, sunken/chipped ones, the odd
+  // missing stone with rubble — instead of one perfect extruded strip. Own seed so the
+  // original rng99 sequence (oil stains, banks, grass) stays untouched.
+  const G = new RNG(610);
+  const kerbRun = (a0, a1, c0, c1, alongX) => {
+    const g = k.g('concrete');
+    const c = { color: lin(0xd6d0c2), tile: 2 };
+    const rub = { color: lin(0xbdb7aa), tile: 1 };
+    const L = a1 - a0;
+    let t = 0;
+    while (t < L - 0.05) {
+      const seg = Math.min(G.range(1.0, 1.8), L - t);
+      const b0 = a0 + t;
+      const b1 = b0 + seg;
+      if (!G.chance(0.09)) {
+        const chip = G.chance(0.26);
+        const h = chip ? G.range(0.055, 0.105) : G.range(0.128, 0.14);
+        const j = G.range(-0.008, 0.008);
+        if (alongX) g.boxB(b0, 0, c0 + j, b1, h, c1, c);
+        else g.boxB(c0 + j, 0, b0, c1, h, b1, c);
+        if (chip && G.chance(0.55)) {
+          const s = G.range(0.09, 0.18);
+          const ra = G.range(b0, Math.max(b0 + 0.01, b1 - s));
+          const rc = (c0 + c1) / 2 + (G.chance(0.5) ? -1 : 1) * G.range(0.2, 0.45);
+          const rh = G.range(0.03, 0.07);
+          if (alongX) g.boxB(ra, 0, rc - s / 2, ra + s, rh, rc + s / 2, rub);
+          else g.boxB(rc - s / 2, 0, ra, rc + s / 2, rh, ra + s, rub);
+        }
+      } else if (G.chance(0.7)) {
+        const s = G.range(0.12, 0.26);
+        const ra = G.range(b0, Math.max(b0 + 0.01, b1 - s));
+        const rc = (c0 + c1) / 2 + (G.chance(0.5) ? -1 : 1) * G.range(0.15, 0.4);
+        const rh = G.range(0.03, 0.06);
+        if (alongX) g.boxB(ra, 0, rc - s / 2, ra + s, rh, rc + s / 2, rub);
+        else g.boxB(rc - s / 2, 0, ra, rc + s / 2, rh, ra + s, rub);
+      }
+      t += seg + G.range(0.015, 0.035);
+    }
+  };
   const walk = (x0, z0, x1, z1, edge) => {
     k.g('paving').boxB(x0, -0.1, z0, x1, 0.12, z1, { tile: 3 });
     k.col(x0, 0, z0, x1, 0.12, z1, 'concrete');
     roadRects.push([x0, z0, x1, z1]);
-    const c = { color: lin(0xd6d0c2), tile: 2 };
-    if (edge === 'e') k.g('concrete').boxB(x1 - 0.16, 0, z0, x1 + 0.02, 0.135, z1, c);
-    else if (edge === 'w') k.g('concrete').boxB(x0 - 0.02, 0, z0, x0 + 0.16, 0.135, z1, c);
-    else if (edge === 's') k.g('concrete').boxB(x0, 0, z1 - 0.16, x1, 0.135, z1 + 0.02, c);
-    else k.g('concrete').boxB(x0, 0, z0 - 0.02, x1, 0.135, z0 + 0.16, c);
+    if (edge === 'e') kerbRun(z0, z1, x1 - 0.16, x1 + 0.02, false);
+    else if (edge === 'w') kerbRun(z0, z1, x0 - 0.02, x0 + 0.16, false);
+    else if (edge === 's') kerbRun(x0, x1, z1 - 0.16, z1 + 0.02, true);
+    else kerbRun(x0, x1, z0 - 0.02, z0 + 0.16, true);
   };
   walk(-6.5, -44, -4.5, -11, 'e');
   walk(4.5, -44, 6.5, -11, 'w');
@@ -488,6 +526,43 @@ export function buildLevel(scene, mats) {
     P.car(k, -44, 2.4, 0, T.cars[0], { wreck: true, door: 'r', flat: [[1, 1], [-1, 1]] });
     P.car(k, 44, -2.4, 0, T.cars[4], { flat: [[-1, -1]] });
     P.car(k, 13, -32, 0, T.cars[2], { wreck: true, door: 'r' });
+  }
+
+  // ---------------------------------------------------------------- E6 ground blending: wind-blown sand
+  // spilling over the hard edges — road ends onto the border sand, alley mouths onto the
+  // walks/avenue, plaza corners. Own seed; floorAt puts each dome on whatever it overlaps.
+  {
+    const D = new RNG(610);
+    const sand = k.g('sand');
+    const drift = (cx, cz, rx, rz, h) => {
+      const fy = world.floorAt(cx, cz, 0.6);
+      sand.sphere(cx, fy - 0.015, cz, rx, h, rz, { detail: 1, uvScale: 2 });
+      if (D.chance(0.5)) sand.sphere(cx + D.range(-0.8, 0.8), fy - 0.02, cz + D.range(-0.7, 0.7), rx * 0.55, h * 0.7, rz * 0.55, { detail: 1, uvScale: 2 });
+    };
+    // N-S avenue ends
+    drift(-2.6, 45.3, 2.4, 1.7, 0.11);
+    drift(2.5, -45.5, 2.6, 1.6, 0.12);
+    drift(-1.7, -45.1, 1.8, 1.4, 0.09);
+    drift(2.9, 45.7, 2.1, 1.8, 0.1);
+    // E-W road ends
+    drift(-53.3, -1.6, 1.7, 2.3, 0.11);
+    drift(-53.5, 1.5, 1.5, 1.9, 0.09);
+    drift(53.4, -1.5, 1.8, 2.1, 0.1);
+    drift(53.3, 1.7, 1.5, 2.0, 0.09);
+    // sand alleys spilling onto the walks and the avenue (both rows)
+    drift(6.3, -31.7, 1.6, 1.9, 0.12);
+    drift(4.8, -32.3, 1.7, 1.5, 0.1);
+    drift(-6.3, -31.9, 1.5, 1.8, 0.12);
+    drift(-4.8, -32.2, 1.6, 1.4, 0.1);
+    drift(6.3, 31.8, 1.5, 1.7, 0.11);
+    drift(-6.3, 31.6, 1.6, 1.8, 0.11);
+    drift(4.8, 31.9, 1.5, 1.4, 0.1);
+    drift(-4.8, 31.7, 1.6, 1.3, 0.1);
+    // plaza paving meeting the border sand
+    drift(15.5, 7.6, 2.0, 1.6, 0.1);
+    drift(-15.5, -7.4, 2.1, 1.5, 0.1);
+    drift(15.4, -7.8, 1.8, 1.6, 0.09);
+    drift(-15.4, 7.5, 1.9, 1.5, 0.1);
   }
 
   const group = k.build(scene);
