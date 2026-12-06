@@ -63,7 +63,7 @@ the reference sheets in `image-search/`.
 - [x] **Ground blending** — worn sand↔pavement transitions, chipped curbs. (segmented `kerbRun` — 1.0–1.8 m stones, joints, ~9% missing→rubble, ~26% chipped; 19 sand drifts at avenue/road ends, alley mouths, plaza edges; **capture fix: `preserveDrawingBuffer:true` + shot.mjs warm-up + page.screenshot + on-image cam stamp**)
 
 ## C — Characters (soldiers)
-- [ ] **C1 Faces** — eye/brow geometry, better skin shading at close range.
+- [x] **C1 Faces** — eye/brow geometry, better skin shading at close range.
 - [ ] **C2 Silhouettes** — distinct gear per class: helmet types, vests, packs, ear pro.
 - [ ] **C3 Hit reactions** — flinch by hit location, stagger on heavy rounds, distinct deaths
       (headshot snap vs body collapse).

@@ -392,6 +392,24 @@ function buildParts(team, vi = 0) {
     // nose: bridge, tip, base
     tube(head, [[0.106, 0, -0.097, 0.008, 0.006], [0.086, 0, -0.104, 0.0095, 0.011], [0.062, 0, -0.108, 0.0135, 0.017], [0.05, 0, -0.106, 0.015, 0.016], [0.043, 0, -0.098, 0.011, 0.009]], { color: fc, seg: 8, capTop: true, capBottom: true });
     head.rbox(0, 0.111, -0.096, 0.112, 0.016, 0.014, { color: fc, bevel: 0.005 }); // brow
+    // C1: eyes and brows. Each eye is a white ball set into a shadowed socket, with a dark iris and a
+    // pupil on its front; the brows are dark hair bars riding the ridge. Lenses and frames sit over them.
+    const socket = mulc(skin, 0.8);
+    const brow = mask ? mulc(C(L.beard), 1.0) : C(L.beard);
+    const sclera = C([0.8, 0.78, 0.74]);
+    const iris = C(team === 'blue' ? [0.12, 0.22, 0.28] : [0.16, 0.11, 0.06]);
+    const pupil = C([0.01, 0.01, 0.012]);
+    // C1 skin at close range: cheekbones catch the light a shade warmer, the bridge between the brows sits in shadow
+    for (const sx of [-1, 1]) head.rbox(sx * 0.054, 0.064, -0.083, 0.03, 0.02, 0.012, { color: mulc(skin, 1.08), bevel: 0.005 });
+    head.rbox(0, 0.1, -0.1, 0.014, 0.02, 0.01, { color: mulc(skin, 0.86), bevel: 0.004 });
+    for (const sx of [-1, 1]) {
+      const ex = sx * 0.034;
+      head.rbox(ex, 0.089, -0.084, 0.03, 0.02, 0.022, { color: socket, bevel: 0.006 }); // socket
+      head.sphere(ex, 0.089, -0.0985, 0.0105, 0.0105, 0.0105, { color: sclera }); // eyeball
+      head.sphere(ex, 0.089, -0.1055, 0.0066, 0.0066, 0.0042, { color: iris }); // iris
+      head.sphere(ex, 0.089, -0.1085, 0.0031, 0.0031, 0.0022, { color: pupil }); // pupil
+      head.rbox(ex * 1.02, 0.106, -0.1, 0.034, 0.007, 0.012, { color: brow, bevel: 0.002 }); // brow hair
+    }
     if (!mask) {
       // beard along the jaw and chin, moustache, mouth, sideburns, hair at the nape
       const bd = C(L.beard);
