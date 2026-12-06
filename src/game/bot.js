@@ -1,5 +1,7 @@
 // Bot AI: perception (FOV + line of sight), memory, nav-grid path following, strafing, burst fire
-// with a human-like aim error, attack tokens (limits how many bots shoot the player at once).
+// with a human-like aim error: first-shot / re-acquire reaction delay, per-burst re-sight and
+// walk-off, and time-on-target convergence (a target that holds still gets walked onto).
+// Attack tokens limit how many bots shoot the player at once.
 import * as THREE from 'three';
 import { MATCH, WEAPONS } from '../config.js';
 import { clamp, damp, dampAngle, angleDelta } from '../engine/util.js';
@@ -50,6 +52,8 @@ export class Bot {
     this.seenT = -100;
     this.react = 0;
     this.settle = 1;
+    this.trackT = 0; // seconds the current target has been held in the sights while slow/still
+    this.shotIdx = 0; // rounds fired in the current burst (later shots walk further off)
     this.state = 'roam';
     this.path = null;
     this.pi = 0;
@@ -231,7 +235,17 @@ export class Bot {
         this.settle = 2.4;
         this.burst = 0;
         this.pauseT = 0;
+        this.trackT = 0;
+        this.shotIdx = 0;
         this.aimHead = Math.random() < (g.match.diff.aimErr < 0.035 ? 0.3 : 0.1);
+      } else if (!this.visible) {
+        // he stepped back out from cover: a shorter beat to find him again — never an instant laser
+        this.react = Math.max(this.react, g.match.diff.reaction * (0.5 + Math.random() * 0.4));
+        this.settle = Math.max(this.settle, 1.7);
+        this.burst = 0;
+        this.pauseT = 0;
+        this.trackT = 0;
+        this.shotIdx = 0;
       }
       this.visible = true;
       this.seenT = g.time;
@@ -382,7 +396,11 @@ export class Bot {
     dy /= l;
     dz /= l;
     const tv = Math.hypot(t.vel.x, t.vel.z);
-    const err = diff.aimErr * this.settle * (1 + tv * 0.11) * (1 + this.speed * 0.14) * (def.id === 'shotgun' ? 1.5 : 1);
+    // A1 marksmanship: patient aim converges on a still target (trackT), each extra round in a
+    // burst walks a little further off, and the per-difficulty aimErr is the floor underneath.
+    const conv = 1 - 0.45 * Math.min(1, this.trackT / 1.6);
+    const drift = 1 + Math.min(0.6, this.shotIdx * 0.1);
+    const err = diff.aimErr * this.settle * conv * drift * (1 + tv * 0.11) * (1 + this.speed * 0.14) * (def.id === 'shotgun' ? 1.5 : 1);
     dx += gauss() * err;
     dy += gauss() * err * 0.7;
     dz += gauss() * err;
@@ -399,6 +417,7 @@ export class Bot {
     const occ = g.world.blocked(_m.x, _m.y, _m.z, p.x, p.y, p.z);
     g.audio.play(def.sound, { pos: [_m.x, _m.y, _m.z], volume: 0.95, ref: 10, reverb: 0.3, occluded: occ });
     this.model.fire();
+    this.shotIdx++;
     this.spotT = g.time;
     // ammunition: an empty magazine means a real reload pause
     this.ammo--;
@@ -491,6 +510,11 @@ export class Bot {
         this.crouchT = 0.5 + Math.random() * 1.5;
       }
       if (this.kneel) speed = 0;
+      // aim convergence (A1): a target that holds still gets walked onto over ~1.6 s; movement
+      // breaks the lock — standing still is punished instead of eating an instant laser
+      const tgtSpd = Math.hypot(t.vel.x, t.vel.z);
+      if (this.visible && tgtSpd < 1.5) this.trackT = Math.min(3, this.trackT + dt);
+      else this.trackT = Math.max(0, this.trackT - dt * 1.5);
       // fire control
       this.react -= dt;
       this.settle = Math.max(1, this.settle - dt * 1.5);
@@ -501,6 +525,8 @@ export class Bot {
           if (this.pauseT <= 0) {
             this.burst = diff.burst[0] + ((Math.random() * (diff.burst[1] - diff.burst[0] + 1)) | 0);
             this.shotT = 0;
+            this.shotIdx = 0;
+            this.settle = Math.max(this.settle, 1.3); // re-sight the picture after the pause
           }
         } else {
           this.shotT -= dt;

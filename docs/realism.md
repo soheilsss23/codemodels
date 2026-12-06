@@ -77,7 +77,7 @@ the reference sheets in `image-search/`.
 - [x] **W4 Hands** — finger index on trigger guard, support-hand placement variants per grip. (index finger gets its own curl [0.4, 0.7, 0.35] riding the trigger guard while the wrapped fingers stay at 1.4; per-weapon support pose — AR C-clamp, SMG handstop, sniper open palm via supportCurl/supportFore/supportFingers; pistol two-hand wrap unchanged)
 
 ## A — AI / bots
-- [ ] **A1 Marksmanship model** — first-shot delay, burst discipline, per-difficulty spread that
+- [x] **A1 Marksmanship model** — first-shot delay, burst discipline, per-difficulty spread that
       punishes standing still instead of instant laser.
 - [ ] **A2 Tactical tools** — suppressive fire on last-known position, pre-fire corners, grenades.
 - [ ] **A3 Cover & peek** — use boxes/walls for peeking, reposition when suppressed.
