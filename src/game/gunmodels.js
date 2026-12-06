@@ -112,7 +112,9 @@ function ar() {
   return {
     metal: M, poly: P, mag, magPos, bolt, boltPos: [0, 0, 0.068],
     sightY: 0.085, dot: [0, 0.085, 0], lens: [0.038, 0.052, 0, 0.085, 0],
-    grip: [0, -0.085, 0.035], gripRot: -0.32, support: [0, -0.026, -0.31], muzzle: [0, 0.004, -0.7], eject: [0.03, 0.012, -0.05],
+    grip: [0, -0.085, 0.035], gripRot: -0.32, support: [0, -0.026, -0.31],
+    supportCurl: [1.42, 0.6, 0.3], supportFore: [-0.55, -0.5, 0.67], supportFingers: [0.1, 0.45, -0.88],
+    muzzle: [0, 0.004, -0.7], eject: [0.03, 0.012, -0.05],
     hip: [0.155, -0.19, -0.5, 0.05], adsZ: -0.24, kind: 'mag', flash: 1,
   };
 }
@@ -170,7 +172,9 @@ function smg() {
   return {
     metal: M, poly: P, mag, magPos, bolt, boltPos: [-0.024, 0.021, -0.2],
     sightY: 0.069, dot: [0, 0.069, -0.05], lens: [0.022, 0.026, 0, 0.069, -0.05],
-    grip: [0, -0.08, 0.035], gripRot: -0.3, support: [0, -0.057, -0.21], muzzle: [0, 0.005, -0.43], eject: [0.028, 0.012, -0.03],
+    grip: [0, -0.08, 0.035], gripRot: -0.3, support: [0, -0.057, -0.21],
+    supportCurl: [1.48, 0.85, 0.45], supportFore: [-0.5, -0.62, 0.6], supportFingers: [0.05, 0.35, -0.93],
+    muzzle: [0, 0.005, -0.43], eject: [0.028, 0.012, -0.03],
     hip: [0.15, -0.18, -0.47, 0.05], adsZ: -0.2, kind: 'mag', flash: 0.7,
   };
 }
@@ -272,7 +276,9 @@ function sniper() {
   mag.prism(rel([[-0.115, -0.04], [-0.035, -0.04], [-0.035, -0.105], [-0.115, -0.105]], magPos), -0.014, 0.014, { color: BLK, bevel: 0.003, ...T });
   return {
     metal: M, poly: P, mag, magPos, bolt, boltPos: [0.012, 0.012, 0.03],
-    sightY: SY, grip: [0, -0.085, 0.05], gripRot: -0.3, support: [0, -0.042, -0.13], muzzle: [0, 0.012, -0.88], eject: [0.03, 0.02, 0.0],
+    sightY: SY, grip: [0, -0.085, 0.05], gripRot: -0.3, support: [0, -0.042, -0.13],
+    supportCurl: [0.9, 0.45, 0.25], supportFore: [-0.6, -0.45, 0.66], supportFingers: [0.05, 0.1, -0.99],
+    muzzle: [0, 0.012, -0.88], eject: [0.03, 0.02, 0.0],
     hip: [0.16, -0.195, -0.46, 0.05], adsZ: -0.12, kind: 'mag', scope: true, flash: 1.4,
   };
 }

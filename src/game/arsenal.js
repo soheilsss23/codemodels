@@ -35,7 +35,7 @@ function finger(g, base, len, r, curls, color) {
  * Palm and back of the hand are lofted, the fingers are jointed capsules, with a knuckle guard and a
  * strapped cuff.
  */
-function handGeometry(side, curls, thumbDir) {
+function handGeometry(side, curls, thumbDir, indexCurl) {
   const s = side === 'L' ? -1 : 1;
   const g = new GeoBuilder();
   const T = { tile: 0.08, seg: 14 };
@@ -56,7 +56,11 @@ function handGeometry(side, curls, thumbDir) {
   const fl = [0.074, 0.082, 0.076, 0.06];
   for (let i = 0; i < 4; i++) {
     const base = new THREE.Matrix4().makeTranslation(s * fx[i], 0.042 - Math.abs(i - 1) * 0.005, 0.002);
-    finger(g, base, fl[i], 0.0112 - i * 0.0007, [curls[0] + (i === 3 ? 0.12 : 0), curls[1], curls[2]], GLOVE);
+    // index finger (i=0) can ride the trigger guard while the rest stay wrapped
+    const cj = i === 0 && indexCurl !== undefined
+      ? (Array.isArray(indexCurl) ? indexCurl : [indexCurl, curls[1], curls[2]])
+      : [curls[0] + (i === 3 ? 0.12 : 0), curls[1], curls[2]];
+    finger(g, base, fl[i], 0.0112 - i * 0.0007, cj, GLOVE);
   }
   const d = V(s * thumbDir[0], thumbDir[1], thumbDir[2]).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(UP, d);
@@ -129,7 +133,7 @@ export class Arsenal {
     const ny = game.tex.surfaces.nylon;
     this.glove = new THREE.MeshStandardMaterial({ map: ny.map, normalMap: ny.normalMap, vertexColors: true, roughness: 0.85, metalness: 0 });
     this.handGeo = {
-      R: handGeometry('R', [1.4, 1.3, 0.5], [0.5, 0.6, 0.6]),
+      R: handGeometry('R', [1.4, 1.3, 0.5], [0.5, 0.6, 0.6], [0.4, 0.7, 0.35]),
       L: handGeometry('L', [1.48, 0.44, 0.26], [0.9, 0.1, 0.35]),
       Lw: handGeometry('L', [1.4, 1.3, 0.5], [0.5, 0.6, 0.6]),
     };
@@ -259,11 +263,14 @@ export class Arsenal {
       lf = frame(gripC.clone().add(V(-0.043, 0, 0)).addScaledVector(f, -0.012).addScaledVector(a, -0.012), V(1, 0, 0), f);
       lgeo = this.handGeo.Lw;
     } else {
-      lf = frame(sup.clone().add(V(-0.012, -0.016, 0)), V(0.25, 0.97, 0), V(0.9, -0.23, -0.36));
-      lgeo = this.handGeo.L;
+      // per-grip support placement: C-clamp over a handguard, handstop hold, open palm under a forend
+      lf = frame(sup.clone().add(V(-0.012, -0.016, 0)), V(0.25, 0.97, 0),
+        G.supportFingers ? V(G.supportFingers[0], G.supportFingers[1], G.supportFingers[2]) : V(0.9, -0.23, -0.36));
+      lgeo = G.supportCurl ? handGeometry('L', G.supportCurl, [0.9, 0.1, 0.35]) : this.handGeo.L;
     }
     if (fore) lf.p.sub(V(G.forePos[0], G.forePos[1], G.forePos[2]));
-    const left = makeHand(lgeo, lf, G.wrap ? V(-0.5, -0.6, 0.62) : V(-0.78, -0.58, 0.3));
+    const left = makeHand(lgeo, lf, G.wrap ? V(-0.5, -0.6, 0.62)
+      : G.supportFore ? V(G.supportFore[0], G.supportFore[1], G.supportFore[2]) : V(-0.78, -0.58, 0.3));
     leftParent.add(left);
     let shell = null;
     if (G.kind === 'shell') {
