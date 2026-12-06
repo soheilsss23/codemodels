@@ -101,6 +101,12 @@ export class Bot {
     this.flankCd = -100;
     this.calloutT = -100;
     this.followT = -100; // when a trailing flanker last re-aimed at its pin
+    this.heardX = 0; // A5: where the last sound he couldn't see came from
+    this.heardZ = 0;
+    this.heardKind = null;
+    this.heardT = -100;
+    this.heardGo = 0; // reaction beat before he moves toward it
+    this.heardPending = false;
   }
 
   /** Eye height above the feet (lower while kneeling). */
@@ -394,6 +400,19 @@ export class Bot {
     return !!p && p.alive && p.team === this.team;
   }
 
+  // A5: a sound from out of sight. Only an unaware soldier reacts (a fight or a memory of one wins).
+  hearSound(x, z, kind) {
+    const g = this.game;
+    if (this.target || this.coverPhase !== 'none') return;
+    if (this.heardT > -100 && g.time - this.heardT < 2 && this.heardKind === 'gun' && kind === 'step') return;
+    this.heardX = x;
+    this.heardZ = z;
+    this.heardKind = kind;
+    this.heardT = g.time;
+    this.heardGo = g.time + 0.35 + Math.random() * 0.5; // a beat to turn his head
+    this.heardPending = true;
+  }
+
   // a flanker that is trailing its pin (on roam, not in a fight)
   _trailing() {
     return this.squadRole === 'flank' && this._partnerLive();
@@ -556,7 +575,13 @@ export class Bot {
       this.target = null;
       this.coverSearched = false;
       if (this.coverPhase !== 'none') this._dropCover();
-      if (this._trailing()) {
+      if (this.heardPending && g.time >= this.heardGo) {
+        // A5: go and look where the noise came from (arrival → the usual scan pause)
+        this.heardPending = false;
+        if (g.time - this.heardT < 8 && this._goto(this.heardX, this.heardZ)) {
+          // route set
+        } else this.path = null;
+      } else if (this._trailing()) {
         // A4: the flanker moves with its pin — trail within ~6 m instead of picking its own goal
         const pp = this.partner.pos;
         const dd = Math.hypot(pp.x - this.pos.x, pp.z - this.pos.z);
@@ -628,6 +653,7 @@ export class Bot {
       ref: 4,
       occluded: g.world.blocked(p.x, p.y + 0.3, p.z, cam.x, cam.y, cam.z),
     });
+    g.match.hear(p.x, p.z, 'step', this.team);
   }
 
   // ax/ay/az + errMul are optional: with no aim point the round goes at the current target
@@ -679,6 +705,7 @@ export class Bot {
     const p = g.camera.position;
     const occ = g.world.blocked(_m.x, _m.y, _m.z, p.x, p.y, p.z);
     g.audio.play(def.sound, { pos: [_m.x, _m.y, _m.z], volume: 0.95, ref: 10, reverb: 0.3, occluded: occ });
+    g.match.hear(this.pos.x, this.pos.z, 'gun', this.team);
     this.model.fire();
     this.shotIdx++;
     this.spotT = g.time;

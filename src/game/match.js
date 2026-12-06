@@ -122,6 +122,20 @@ export class Match {
     }
   }
 
+  // A5 hearing: a sound reaches every enemy soldier within its range, through walls at half range.
+  // Gunfire carries far, a footstep only a few metres. The listener does not see the source — it goes to look.
+  hear(x, z, kind, team) {
+    const g = this.game;
+    const R = kind === 'gun' ? 42 : 11;
+    for (const b of this.bots) {
+      if (!b.alive || b.team === team) continue;
+      const d = Math.hypot(b.pos.x - x, b.pos.z - z);
+      if (d > R) continue;
+      if (d > R * 0.5 && g.world.blocked(b.pos.x, b.pos.y + 1.4, b.pos.z, x, 1.4, z)) continue; // muffled behind cover
+      b.hearSound(x, z, kind);
+    }
+  }
+
   report(team, x, z) {
     const it = this.intel[team];
     it.x = x;

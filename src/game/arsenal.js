@@ -393,6 +393,7 @@ export class Arsenal {
       g.audio.play(kill ? 'kill' : head ? 'headshot' : 'hitmarker', { volume: 0.6, jitter: 0.02 });
     }
     g.audio.play(def.sound, { volume: 0.85, reverb: 0.22 });
+    g.match.hear(g.player.pos.x, g.player.pos.z, 'gun', g.player.team);
     g.effects.light(_v3.x, _v3.y, _v3.z, 0xffb866, 16 * w.G.flash, 9, 0.07);
     // barrel smoke: a light puff per shot that builds into a haze on sustained fire
     const puffs = def.pellets > 1 ? 2 : 1;

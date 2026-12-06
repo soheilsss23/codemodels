@@ -353,6 +353,7 @@ export class Player {
           const fb = w.floorBox(p.x, p.z, p.y + 0.3);
           this.surf = fb ? fb.surf : 'sand';
           g.audio.play(this.surf === 'sand' ? 'step_sand' : 'step', { volume: this.crouching ? 0.12 : this.sprinting ? 0.42 : 0.26 });
+          if (!this.crouching) g.match.hear(p.x, p.z, 'step', this.team);
         }
       }
     }
