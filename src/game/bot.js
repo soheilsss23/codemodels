@@ -162,7 +162,7 @@ export class Bot {
       const hz = this.pos.z - fz;
       const hl = Math.hypot(hx, hz) || 1;
       // (a round travelling toward the soldier's right came from the left)
-      this.model.hit((hx * Math.cos(this.yaw) - hz * Math.sin(this.yaw)) / hl > 0 ? -1 : 1);
+      this.model.hit((hx * Math.cos(this.yaw) - hz * Math.sin(this.yaw)) / hl > 0 ? -1 : 1, part, amount >= 40); // C3: 40+ rocks him back (a close shotgun slug or a head shot)
     }
     if (this.health <= 0) {
       this.health = 0;

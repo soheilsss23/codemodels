@@ -889,6 +889,10 @@ export class SoldierModel {
     this.kick = 0;
     this.hitK = 0;
     this.hitDir = 0;
+    this.snapK = 0; // C3: head snap from a head hit
+    this.snapDir = 0;
+    this.legK = 0; // C3: hip dip from a leg hit
+    this.staggerT = 0; // C3: back-lurch from a heavy round
     this.sunK = undefined;
     this.sunS = undefined;
   }
@@ -932,10 +936,19 @@ export class SoldierModel {
     this.kick = 1;
   }
 
-  /** Flinch when hit; dir = -1 when the hit came from the soldier's left, 1 from the right. */
-  hit(dir = 0) {
+  /**
+   * Flinch when hit; dir = -1 when the hit came from the soldier's left, 1 from the right.
+   * C3: the reaction depends on where it lands (head snaps back, leg dips, body flinches) and a
+   * heavy round (heavy = true) also staggers him back for a beat.
+   */
+  hit(dir = 0, part = 'body', heavy = false) {
     this.hitK = 1;
     this.hitDir = dir;
+    if (part === 'head') {
+      this.snapK = 1;
+      this.snapDir = dir;
+    } else if (part === 'leg') this.legK = 1;
+    if (heavy) this.staggerT = 0.35;
   }
 
   /** s: { x, y, z, speed, vx, vz, aim (0/1), pitch, yaw } */
@@ -1122,12 +1135,21 @@ export class SoldierModel {
     this.breath += dt * (1.4 + 2.4 * runK * amp + 1.2 * a);
     const br = Math.sin(this.breath);
     this.hitK = damp(this.hitK, 0, 7, dt);
+    this.snapK = damp(this.snapK, 0, 9, dt);
+    this.legK = damp(this.legK, 0, 8, dt);
+    if (this.staggerT > 0) this.staggerT = Math.max(0, this.staggerT - dt);
+    const staggerK = this.staggerT > 0 ? Math.sin((1 - this.staggerT / 0.35) * Math.PI) : 0; // 0 → 1 → 0 over the beat
     this.kick = damp(this.kick, 0, 16, dt);
     const fl = this.hitK;
     const tp = pitch * 0.2 * a; // lean back / forward with the aim
     this.spine.rotation.set(-lean * 0.35 + tp + fl * 0.06, -gaitYaw * 0.55 - 0.1 * a, sideLean * 0.3 - hipRoll * 0.6 + fl * 0.05 * this.hitDir, 'YXZ');
     this.chest.rotation.set(-lean * 0.35 + tp + br * 0.014 * (1 - 0.5 * amp) + fl * 0.1 - this.kick * 0.02, -gaitYaw * 0.5 - 0.05 * a, sideLean * 0.3 - hipRoll * 0.4 + fl * 0.16 * this.hitDir, 'YXZ');
     this.chest.position.y = CHEST_Y + br * 0.003;
+    // C3: a heavy round rocks the chest back; a leg hit drops the hip on that side
+    this.chest.rotation.x -= staggerK * 0.26;
+    this.spine.rotation.x -= staggerK * 0.1;
+    hips.position.y -= this.legK * 0.035;
+    hips.rotation.z += this.legK * 0.12 * this.hitDir;
     hips.updateMatrix();
     this.spine.updateMatrix();
     this.chest.updateMatrix();
@@ -1144,7 +1166,7 @@ export class SoldierModel {
     _q2.copy(_qChest).invert().multiply(_q);
     _eul.setFromQuaternion(_q2, 'YXZ');
     this.neck.rotation.set(_eul.x * 0.45, _eul.y * 0.45, _eul.z * 0.45, 'YXZ');
-    this.head.rotation.set(_eul.x * 0.55, _eul.y * 0.55, _eul.z * 0.55, 'YXZ');
+    this.head.rotation.set(_eul.x * 0.55 - this.snapK * 0.42, _eul.y * 0.55 + this.snapK * 0.25 * this.snapDir, _eul.z * 0.55, 'YXZ'); // C3: a head hit snaps it back and aside
 
     // ---- legs ----
     const leg = (side, ank, p, yaw, legG, shinG, footG) => {
@@ -1321,6 +1343,7 @@ export class SoldierModel {
     const q0 = (o) => o.quaternion.clone();
     this.dead = {
       t: 0,
+      snap: part === 'head', // C3: a head shot drops him at once; anything else folds him down
       back,
       turn: (Math.random() - 0.5) * 0.9,
       side: Math.random() < 0.5 ? -1 : 1,
@@ -1341,8 +1364,9 @@ export class SoldierModel {
     D.t += dt;
     const t = D.t;
     const b = D.back ? 1 : -1;
-    const k1 = sstep(0.02, 0.42, t); // knees buckle
-    const k2 = clamp((t - 0.16) / 0.6, 0, 1);
+    const snap = D.snap;
+    const k1 = snap ? sstep(0.0, 0.1, t) : sstep(0.02, 0.42, t); // knees buckle (a head shot: at once)
+    const k2 = snap ? clamp((t - 0.02) / 0.34, 0, 1) : clamp((t - 0.16) / 0.6, 0, 1); // topple
     const fall = k2 * k2 * (3 - 2 * k2); // topple
     const hips = this.hips;
     const bounce = t > 0.76 ? Math.exp(-(t - 0.76) * 11) * Math.sin((t - 0.76) * 26) * 0.03 : 0;
@@ -1353,8 +1377,8 @@ export class SoldierModel {
     set(hips, 'hips', [b * 1.5, D.turn * 0.4, s * 0.1], fall);
     set(this.spine, 'spine', [b * 0.04, 0, 0], fall);
     set(this.chest, 'chest', [b * 0.03, 0.12 * s, 0], fall);
-    set(this.neck, 'neck', [-b * 0.1, 0.3 * s, 0], fall);
-    set(this.head, 'head', [-b * 0.12, 0.45 * s, 0], fall);
+    set(this.neck, 'neck', [-b * (snap ? 0.3 : 0.1), 0.3 * s, 0], fall);
+    set(this.head, 'head', [-b * (snap ? 0.5 : 0.12), 0.45 * s, 0], fall);
     // legs: fold while buckling, then go slack
     const lk = (obj, key, buckle, end) => {
       obj.quaternion.copy(D.q[key]).slerp(_q.setFromEuler(_eul.set(buckle[0], buckle[1], buckle[2], 'YXZ')), k1).slerp(_q.setFromEuler(_eul.set(end[0], end[1], end[2], 'YXZ')), fall);
