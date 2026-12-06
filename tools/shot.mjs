@@ -19,6 +19,9 @@ try {
     if (s.eval) { const r = await page.evaluate(s.eval); if (r !== undefined) console.log('eval:', JSON.stringify(r)); }
     if (s.x !== undefined) await page.evaluate((s) => window.__dbg.view(s.x, s.y, s.z, s.yaw || 0, s.pitch || 0), s);
     const ms = await page.evaluate((n) => { const t = performance.now(); window.__dbg.render(n); return performance.now() - t; }, s.frames || 2);
+    // wait for the WebGL frame to actually reach the compositor — otherwise the screenshot
+    // captures the previously presented frame (split-evaluate runs made this reliably wrong)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await page.screenshot({ path: `shots/${s.name}.png` });
     console.log(`shot ${s.name}: ${ms.toFixed(0)}ms for ${s.frames || 2} frames`);
   }

@@ -144,7 +144,7 @@ const TAIL = lin(0x8a1f1a);
  * Wheel set for a vehicle modelled in its own frame (length along Z, width along X) with a builder
  * transform. Each wheel: tyre, rim, hub; a dark arch is cut into the body side above it.
  */
-function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill) {
+function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill, flat) {
   const D = k.g('dark');
   const P = k.g('paint');
   const m = xform(x, 0, z, 0, ry + Math.PI / 2);
@@ -153,9 +153,10 @@ function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill) {
   const R = r + 0.09;
   for (const sz of [-1, 1]) {
     for (const sx of [-1, 1]) {
-      D.cyl(sx * hw, r, sz * zs, r, r, 0.24, { color: RUBBER, rz: Math.PI / 2, seg: 14, tile: 0.6 });
-      P.cyl(sx * (hw + 0.012), r, sz * zs, r * 0.6, r * 0.6, 0.24, { color: PAL.steel, rz: Math.PI / 2, seg: 10, tile: 0.6 });
-      D.cyl(sx * (hw + 0.02), r, sz * zs, r * 0.2, r * 0.2, 0.24, { color: PAL.dark, rz: Math.PI / 2, seg: 6 });
+      const sink = flat && flat.some(([fsz, fsx]) => fsz === sz && fsx === sx) ? 0.085 : 0;
+      D.cyl(sx * hw, r - sink, sz * zs, r, r, 0.24, { color: RUBBER, rz: Math.PI / 2, seg: 14, tile: 0.6 });
+      P.cyl(sx * (hw + 0.012), r - sink, sz * zs, r * 0.6, r * 0.6, 0.24, { color: PAL.steel, rz: Math.PI / 2, seg: 10, tile: 0.6 });
+      D.cyl(sx * (hw + 0.02), r - sink, sz * zs, r * 0.2, r * 0.2, 0.24, { color: PAL.dark, rz: Math.PI / 2, seg: 6 });
       const prof = [[sz * zs + R, sill], [sz * zs + R, r]];
       for (let i = 1; i < 8; i++) {
         const a = (i / 8) * Math.PI;
@@ -170,7 +171,7 @@ function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill) {
 }
 
 /** Sedan: profile-extruded body, cabin and glass, lights, bumpers, mirrors, door seams. */
-export function car(k, x, z, ry = 0, tint = TINT.cars[0]) {
+export function car(k, x, z, ry = 0, tint = TINT.cars[0], o = {}) {
   const P = k.g('paint');
   const D = k.g('dark');
   const G = k.g('glass');
@@ -179,19 +180,20 @@ export function car(k, x, z, ry = 0, tint = TINT.cars[0]) {
   D.setTransform(m);
   G.setTransform(m);
   const HW = 0.89;
+  const gl = o.wreck ? GLASS_DARK : GLASS; // smashed-out windows read as dark voids
   P.prism([[-2.1, 0.28], [-2.15, 0.45], [-2.13, 0.8], [-1.98, 0.92], [1.02, 0.93], [1.9, 0.8], [2.13, 0.66], [2.15, 0.44], [2.1, 0.28]], -HW, HW, { color: tint, bevel: 0.05, tile: 2, crease: 0.9 });
   P.prism([[-1.5, 0.9], [-1.02, 1.4], [0.42, 1.42], [1.08, 0.9]], -0.77, 0.77, { color: tint, bevel: 0.05, tile: 2, crease: 0.9 });
   // glass: side windows (front / rear), windscreen, rear window
   for (const sx of [-1, 1]) {
-    G.prism([[-0.12, 0.98], [-0.12, 1.335], [0.36, 1.35], [0.9, 0.98]], sx * 0.772, sx * 0.782, { color: GLASS, bevel: 0.001, tile: 2 });
-    G.prism([[-1.3, 0.98], [-0.98, 1.315], [-0.2, 1.335], [-0.2, 0.98]], sx * 0.772, sx * 0.782, { color: GLASS, bevel: 0.001, tile: 2 });
+    G.prism([[-0.12, 0.98], [-0.12, 1.335], [0.36, 1.35], [0.9, 0.98]], sx * 0.772, sx * 0.782, { color: gl, bevel: 0.001, tile: 2 });
+    G.prism([[-1.3, 0.98], [-0.98, 1.315], [-0.2, 1.335], [-0.2, 0.98]], sx * 0.772, sx * 0.782, { color: gl, bevel: 0.001, tile: 2 });
     P.rbox(sx * 0.95, 0.99, 0.86, 0.1, 0.07, 0.14, { color: tint, bevel: 0.02 });
     for (const zz of [0.42, -0.62]) P.box(sx * (HW + 0.001), 0.6, zz, 0.004, 0.56, 0.012, { color: SEAM, tile: 2 });
     for (const zz of [0.0, -1.02]) P.rbox(sx * (HW + 0.008), 0.82, zz, 0.016, 0.03, 0.12, { color: PAL.steel, bevel: 0.005 });
     P.rbox(sx * (HW + 0.004), 0.52, -0.1, 0.012, 0.03, 2.5, { color: mulc(tint, 0.55), bevel: 0.004 });
   }
-  G.prism([[1.1, 0.94], [0.45, 1.43], [0.41, 1.4], [1.05, 0.94]], -0.7, 0.7, { color: GLASS, bevel: 0.001, tile: 2 });
-  G.prism([[-1.52, 0.94], [-1.04, 1.41], [-1.0, 1.38], [-1.47, 0.94]], -0.7, 0.7, { color: GLASS, bevel: 0.001, tile: 2 });
+  G.prism([[1.1, 0.94], [0.45, 1.43], [0.41, 1.4], [1.05, 0.94]], -0.7, 0.7, { color: gl, bevel: 0.001, tile: 2 });
+  G.prism([[-1.52, 0.94], [-1.04, 1.41], [-1.0, 1.38], [-1.47, 0.94]], -0.7, 0.7, { color: gl, bevel: 0.001, tile: 2 });
   // bumpers, grille, plates, lights
   D.rbox(0, 0.42, 2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
   D.rbox(0, 0.42, -2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
@@ -202,10 +204,26 @@ export function car(k, x, z, ry = 0, tint = TINT.cars[0]) {
     P.rbox(sx * 0.62, 0.68, 2.13, 0.36, 0.12, 0.06, { color: LAMP, bevel: 0.02 });
     P.rbox(sx * 0.64, 0.74, -2.13, 0.34, 0.1, 0.05, { color: TAIL, bevel: 0.02 });
   }
+  if (o.wreck) {
+    // crumpled hood folded back over the grille + one headlight knocked out
+    P.rbox(0, 0.9, 1.5, 1.5, 0.07, 1.15, { color: mulc(tint, 0.6), rx: 0.09, rz: 0.05, bevel: 0.03, tile: 2 });
+    D.rbox(-0.62, 0.68, 2.14, 0.36, 0.12, 0.06, { color: PAL.dark, bevel: 0.02 });
+  }
+  if (o.door) {
+    // front door swung open on its hinge (local frame: length = z, width = x)
+    const sx = o.door === 'r' ? 1 : -1;
+    const a = 0.62;
+    const b = -sx * a;
+    const off = -0.52;
+    const cx = sx * HW + off * Math.sin(b);
+    const cz = 0.42 + off * Math.cos(b);
+    P.rbox(cx, 0.74, cz, 0.07, 0.46, 1.04, { color: mulc(tint, 0.92), ry: b, bevel: 0.02, tile: 2 });
+    P.rbox(cx + sx * 0.05, 0.86, cz - 0.34, 0.04, 0.05, 0.16, { color: PAL.steel, ry: b, bevel: 0.01 });
+  }
   P.setTransform(null);
   D.setTransform(null);
   G.setTransform(null);
-  wheels(k, x, z, ry, 1.38, 0.8, 0.34, HW, 0.27);
+  wheels(k, x, z, ry, 1.38, 0.8, 0.34, HW, 0.27, o.flat);
   const hx = half(2.15, 0.89, ry);
   const hz = half(0.89, 2.15, ry);
   k.col(x - hx, 0, z - hz, x + hx, 1.36, z + hz, 'metal');

@@ -481,6 +481,15 @@ export function buildLevel(scene, mats) {
     }
   }
 
+  // ---------------------------------------------------------------- E4 vehicles: wrecks + battle damage
+  {
+    P.car(k, -3.3, -44, H, T.cars[3], { wreck: true, flat: [[1, -1]] });
+    P.car(k, -3.3, 44, H, T.cars[5], { door: 'l' });
+    P.car(k, -44, 2.4, 0, T.cars[0], { wreck: true, door: 'r', flat: [[1, 1], [-1, 1]] });
+    P.car(k, 44, -2.4, 0, T.cars[4], { flat: [[-1, -1]] });
+    P.car(k, 13, -32, 0, T.cars[2], { wreck: true, door: 'r' });
+  }
+
   const group = k.build(scene);
   const nav = new NavGrid(world, BOUNDS, 0.5, 0.38);
 

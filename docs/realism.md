@@ -58,7 +58,7 @@ the reference sheets in `image-search/`.
       `windify` now parameterised: fronds sway with the palm trunks (same world-phase), grass gets
       a low lift curve (0–0.3) at 1.8× amplitude. Palm wind A/B diff 63,790 px.
       Tris 217112 → 221566. Shots: `shots/e3_palms.png`, `e3_bush.png`.
-- [ ] **E4 Vehicles** — more wrecks, damaged bodywork, flat tires, doors ajar.
+- [x] **E4 Vehicles** — more wrecks, damaged bodywork, flat tires, doors ajar. (`car()` wreck/door/flat: crumpled hood, dark glass, knocked-out lamp, ajar door; 5 wrecks placed; plus shot.mjs compositor-sync fix)
 - [ ] **E5 Doorways & interiors** — recessed doors, dark interior planes behind windows.
 - [ ] **Ground blending** — worn sand↔pavement transitions, chipped curbs.
 
