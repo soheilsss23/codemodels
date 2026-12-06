@@ -330,6 +330,7 @@ export class Game {
     this.effects.update(dt, cam);
     this.grenades.update(dt);
     this.audio.setListener(cam);
+    this.audio.update(dt, cam, this.world, this.state === 'playing'); // Au1: reverb zones, wind, battle bed
     if (this.freeCam) {
       const f = this.freeCam;
       cam.position.set(f.x, f.y, f.z);

@@ -85,7 +85,7 @@ the reference sheets in `image-search/`.
 - [x] **A5 Hearing** — bots react to nearby footsteps and gunfire, not just line of sight.
 
 ## Au — Audio
-- [ ] **Au1 Ambience** — distant battle bed, wind shifts, reverb zones in alleys/interiors.
+- [x] **Au1 Ambience** — distant battle bed, wind shifts, reverb zones in alleys/interiors.
 - [ ] **Au2 Ballistics layer** — supersonic crack by distance, muffled shots behind cover.
 
 ## UI

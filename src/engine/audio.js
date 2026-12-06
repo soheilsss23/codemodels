@@ -373,6 +373,32 @@ function windLoop() {
   return finish(o.subarray(0, o.length - x), 0, 0.5, 0.01);
 }
 
+/**
+ * Au1: how walled-in the listener is, 0 (open street) .. 1 (alley or room). Eight horizontal rays of
+ * 6 m from ear height: walls on two opposite sides (an alley) read ~0.25, four or more (a room) ~0.75+.
+ */
+export function enclosure(world, x, y, z) {
+  let n = 0;
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * TAU;
+    if (world.raycast(x, y, z, Math.cos(a), 0, Math.sin(a), 6, null)) n++;
+  }
+  const f = n / 8;
+  return Math.min(1, Math.max(0, (f - 0.125) / 0.5));
+}
+
+/** Au1 wind shifts: a slow gust level (multiplier around 1) and a slow drift of the wind across the stereo field. */
+export function windShape(t) {
+  return {
+    gain: 0.8 + 0.2 * Math.sin(t * 0.07) + 0.1 * Math.sin(t * 0.19 + 1.3),
+    pan: clampPan(0.5 * Math.sin(t * 0.031 + 0.4) + 0.2 * Math.sin(t * 0.11)),
+  };
+}
+const clampPan = (v) => Math.max(-1, Math.min(1, v));
+
+// Au1 distant battle bed: far-off shots and the odd thud, from the existing sample set
+const BED_SHOTS = ['ar', 'smg', 'sniper', 'shotgun'];
+
 export class AudioSys {
   constructor() {
     this.ctx = null;
@@ -383,6 +409,13 @@ export class AudioSys {
     this.ly = 0;
     this.lz = 0;
     this.loops = {};
+    this.clock = 0; // Au1: time for the wind shifts
+    this.enc = 0; // Au1: how walled-in the listener is, smoothed (see enclosure())
+    this.encTarget = 0;
+    this.encT = 0;
+    this.bed = false; // Au1: the battle bed plays only during a match
+    this.bedT = 1;
+    this.revBase = 0.55;
   }
 
   /** Must be called from a user gesture. */
@@ -439,6 +472,14 @@ export class AudioSys {
     wb.copyToChannel(w, 0);
     this.buffers.wind = [wb];
     this.loop('wind', 0.5);
+    // Au1: the wind goes through a stereo panner so its direction can drift
+    const wl = this.loops.wind;
+    wl.g.disconnect();
+    this.windG = wl.g;
+    this.windPan = ctx.createStereoPanner();
+    wl.g.connect(this.windPan);
+    this.windPan.connect(this.sfx);
+    this.revGain = rg;
   }
 
   setVolume(v) {
@@ -468,6 +509,52 @@ export class AudioSys {
       /* already stopped */
     }
     delete this.loops[name];
+  }
+
+  /**
+   * Au1 per-frame update: reverb zones from the walls around the listener, wind shifts, and the distant
+   * battle bed while a match runs. Interiors and alleys get more reverb and muffle the outside fight.
+   */
+  update(dt, cam, world, bed) {
+    this.clock += dt;
+    this.bed = !!bed;
+    this.encT -= dt;
+    if (this.encT <= 0 && cam && world) {
+      this.encT = 0.25;
+      this.encTarget = enclosure(world, cam.position.x, 1.6, cam.position.z);
+    }
+    this.enc += (this.encTarget - this.enc) * Math.min(1, dt * 2.5);
+    // the bed's timing runs regardless of the audio context; play() drops shots while it is not running
+    if (this.bed) {
+      this.bedT -= dt;
+      if (this.bedT <= 0) {
+        this.bedT = 0.8 + Math.random() * 2.2;
+        this.bedShot();
+      }
+    }
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+    const w = windShape(this.clock);
+    if (this.windG) this.windG.gain.setTargetAtTime(0.5 * w.gain * (1 - 0.5 * this.enc), t, 0.6);
+    if (this.windPan) this.windPan.pan.setTargetAtTime(w.pan, t, 0.8);
+    if (this.revGain) this.revGain.gain.setTargetAtTime(this.revBase - 0.1 + 0.4 * this.enc, t, 0.3);
+  }
+
+  /** One far-off shot (70..140 m away, low-passed, a little reverb); the interior muffles it. */
+  bedShot() {
+    const a = Math.random() * TAU;
+    const d = 70 + Math.random() * 70;
+    const thud = Math.random() < 0.08;
+    const name = thud ? 'explosion' : BED_SHOTS[(Math.random() * BED_SHOTS.length) | 0];
+    this.play(name, {
+      pos: [this.lx + Math.cos(a) * d, 1.5 + Math.random() * 6, this.lz + Math.sin(a) * d],
+      volume: (thud ? 0.1 : 0.1 + Math.random() * 0.08) * (1 - 0.6 * this.enc),
+      pitch: 0.82 + Math.random() * 0.2,
+      reverb: 0.5,
+      lp: 900,
+      ref: 30,
+    });
   }
 
   setListener(cam) {
@@ -519,7 +606,7 @@ export class AudioSys {
     if (o.pos) {
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = o.occluded ? 650 : Math.max(900, 19000 / (1 + d * 0.05));
+      lp.frequency.value = o.lp || (o.occluded ? 650 : Math.max(900, 19000 / (1 + d * 0.05)));
       if (o.occluded) g.gain.value *= 0.5;
       const p = ctx.createPanner();
       p.panningModel = 'equalpower';
