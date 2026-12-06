@@ -85,9 +85,9 @@ const LOOKS = {
 // Per-soldier looks on top of the team's: a covered or bare face, an assault pack, a slight
 // shade difference — enough that a squad does not read as clones. Team colours never change.
 const VARIANTS = [
-  {},
-  { face: 'mask', pack: true, tint: 0.93 },
-  { face: 'bare', tint: 1.07 },
+  { camo: 0, wear: 1 },
+  { camo: 1, face: 'mask', pack: true, tint: 0.93, wear: 0.7 },
+  { camo: 2, face: 'bare', tint: 1.07, wear: 1.25 },
 ];
 const SOLE = [0.012, 0.012, 0.012];
 const PAD = [0.026, 0.027, 0.029];
@@ -100,15 +100,18 @@ let K = 2.08; // vertex colour gain that compensates the cloth texture's brightn
 let FLAT_U = 0.5;
 let FLAT_V = 0.5;
 
-/** Find a uniform spot in the cloth texture: flat (non-camo) surfaces sample that single texel. */
+/**
+ * Find a uniform spot in a cloth texture: flat (non-camo) surfaces sample that single texel.
+ * Returns { u, v, K } for this pattern (C5: each camo pattern has its own spot and gain).
+ */
 function calibrate(map) {
   const img = map && map.image;
-  if (!img || !img.getContext) return;
+  if (!img || !img.getContext) return null;
   let d;
   try {
     d = img.getContext('2d').getImageData(0, 0, img.width, img.height).data;
   } catch (e) {
-    return;
+    return null;
   }
   const N = img.width;
   let best = Infinity;
@@ -128,10 +131,29 @@ function calibrate(map) {
       }
     }
   }
-  FLAT_U = (bx + 0.5) / N;
-  FLAT_V = 1 - (by + 0.5) / N;
   const c = bl / 255;
-  K = 1 / (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return {
+    u: (bx + 0.5) / N,
+    v: 1 - (by + 0.5) / N,
+    K: 1 / (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)),
+  };
+}
+
+// C5: per-pattern calibration, filled in by materials() and read by buildParts()
+let CAL = [];
+/** Read-only view for the probes: { u, v, K } per camo pattern. */
+export const camoCalibration = () => CAL;
+
+/** C5 weathering: multiply the cloth's vertex colour by fn(x, y, z) (gear keeps its flat colour). */
+function weather(g, wear, fn) {
+  const { p, c, uv } = g;
+  for (let i = 0; i < g.count; i++) {
+    if (uv[i * 2] === FLAT_U && uv[i * 2 + 1] === FLAT_V) continue;
+    const m = 1 + (fn(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) - 1) * wear;
+    c[i * 3] *= m;
+    c[i * 3 + 1] *= m;
+    c[i * 3 + 2] *= m;
+  }
 }
 
 /**
@@ -236,6 +258,11 @@ function flat(g, fn) {
 // ---- character mesh ---------------------------------------------------------------------------------
 function buildParts(team, vi = 0) {
   const V = VARIANTS[vi] || {};
+  const cal = CAL[V.camo || 0] || CAL[0] || { u: FLAT_U, v: FLAT_V, K };
+  FLAT_U = cal.u; // the flat helper() reads these; set per pattern before any geometry is built
+  FLAT_V = cal.v;
+  K = cal.K;
+  const wear = V.wear ?? 1;
   const L = { ...LOOKS[team] };
   if (V.face) L.face = V.face;
   if (V.tint) {
@@ -264,6 +291,7 @@ function buildParts(team, vi = 0) {
   // ---------- hips: seat, shirt hem, battle belt, pouches ----------
   const hips = new GeoBuilder();
   tube(hips, [[-0.17, 0, 0.004, 0.12, 0.092], [-0.11, 0, 0.004, 0.16, 0.11], [-0.02, 0, 0.002, 0.166, 0.112], [0.05, 0, 0, 0.156, 0.102]], { color: trousers, seg: 14, capBottom: true });
+  weather(hips, wear, (x, y) => 1 - 0.1 * sstep(-0.05, -0.17, y));
   flat(hips, () => {
     tube(hips, [[0.0, 0, 0, 0.167, 0.115, 0.5], [0.068, 0, 0, 0.163, 0.112, 0.5]], { color: vest, seg: 16, capTop: true, capBottom: true });
     tube(hips, [[0.012, 0, 0, 0.171, 0.118, 0.5], [0.026, 0, 0, 0.171, 0.118, 0.5]], { color: web, seg: 16 });
@@ -312,6 +340,8 @@ function buildParts(team, vi = 0) {
       chest.rbox(sx * 0.085, 0.2, 0.108, 0.05, 0.1, 0.012, { color: vest, bevel: 0.004, rx: 0.2 });
     }
     chest.rbox(0, 0.175, -0.143, 0.15, 0.07, 0.012, { color: pouch, bevel: 0.004 });
+    // C5 readable patch: a dark rim on the pouch frames the team patch so it reads at range
+    chest.box(0, 0.176, -0.15, 0.089, 0.04, 0.004, { color: dark });
     chest.box(0, 0.19, -0.151, 0.11, 0.01, 0.004, { color: web });
     chest.box(0, 0.163, -0.151, 0.11, 0.01, 0.004, { color: web });
     for (let i = -1; i <= 1; i++) {
@@ -492,6 +522,7 @@ function buildParts(team, vi = 0) {
       g.box(0, -0.245, 0.049, 0.05, 0.012, 0.004, { color: dark });
       tube(g, [[-0.212, 0, 0, 0.053, 0.055], [-0.198, 0, 0, 0.053, 0.055]], { color: web, seg: 10 });
     });
+    weather(g, wear, (x, y) => (y > -0.05 ? 1.05 : 1 - 0.1 * sstep(-0.2, -0.29, y)));
     const k = new GeoBuilder();
     k.box(side * 0.064, -0.11, 0, 0.005, 0.06, 0.055, { color: WHITE });
     return [g, k];
@@ -504,6 +535,7 @@ function buildParts(team, vi = 0) {
       g.rbox(0, -0.2, -0.041, 0.03, 0.034, 0.012, { color: dark, bevel: 0.004 });
       g.rbox(0, 0.0, 0.03, 0.066, 0.07, 0.032, { color: pad, bevel: 0.012 });
     });
+    weather(g, wear, (x, y) => 1 - 0.14 * sstep(-0.12, -0.265, y));
     return g;
   };
   // Hand in "palm space": +Y from the wrist to the knuckles, +Z back of the hand, thumb on -side * X.
@@ -560,6 +592,7 @@ function buildParts(team, vi = 0) {
       g.rbox(0, -0.395, -0.056, 0.1, 0.12, 0.04, { color: pad, bevel: 0.016 });
       g.rbox(0, -0.395, -0.079, 0.064, 0.07, 0.012, { color: dark, bevel: 0.005 });
     });
+    weather(g, wear, (x, y) => 1 - 0.16 * sstep(-0.2, -0.43, y));
     return g;
   };
   const shin = () => {
@@ -571,6 +604,7 @@ function buildParts(team, vi = 0) {
       g.box(0, -0.115, -0.045, 0.074, 0.02, 0.03, { color: web });
       tube(g, [[-0.445, 0, 0.004, 0.056, 0.062], [-0.375, 0, 0.004, 0.059, 0.065]], { color: boot, seg: 10 });
     });
+    weather(g, wear, (x, y) => 1 - 0.24 * sstep(-0.1, -0.4, y));
     return g;
   };
   const foot = () => {
@@ -584,6 +618,8 @@ function buildParts(team, vi = 0) {
   };
 
   const B = (g) => g.build();
+  // C5 weathering: shirt sleeves and torso dust low down and lighter where the shoulders rub
+  weather(chest, wear, (x, y) => (y > 0.2 ? 1.06 : 1 - 0.14 * sstep(0.04, -0.02, y)));
   const [aL, aLk] = upperArm(-1);
   const [aR, aRk] = upperArm(1);
   const fa = foreArm();
@@ -618,7 +654,8 @@ function buildParts(team, vi = 0) {
 let MAT = null;
 function materials(game) {
   if (MAT) return MAT;
-  calibrate(game.tex.surfaces.camo.map);
+  const cals = [game.tex.surfaces.camo, game.tex.surfaces.camoB, game.tex.surfaces.camoC];
+  CAL = cals.map((t) => calibrate(t && t.map));
   const full = game.matsFull;
   const lite = game.matsLite;
   const clone = (m) => {
@@ -639,7 +676,8 @@ function materials(game) {
     return f;
   };
   MAT = {
-    body: pair('cloth'),
+    // C5: one cloth pattern per variant (a mock material set without them falls back to the base cloth)
+    body: [pair('cloth'), pair(full.clothB ? 'clothB' : 'cloth'), pair(full.clothC ? 'clothC' : 'cloth')],
     glass: pair('gear', (f, l) => {
       f.color.setRGB(0.035, 0.04, 0.045);
       f.roughness = 0.16;
@@ -788,7 +826,7 @@ export class SoldierModel {
     const M = materials(game);
     const key = team + variant;
     const P = geoCache[key] || (geoCache[key] = buildParts(team, variant));
-    const body = M.body;
+    const body = M.body[variant] || M.body[0];
     const accent = M.accent[team];
     const mk = (geo, mat, parent) => {
       const m = new THREE.Mesh(geo, mat);

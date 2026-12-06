@@ -234,6 +234,9 @@ export function createMaterials(tex) {
   pair('gunPoly', plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughness: 0.62, metalness: 0.05, envMapIntensity: 1.1 }, null, false));
   pair('gunWood', plain({ map: S.wood.map, normalMap: S.wood.normalMap, roughnessMap: S.wood.orm, metalness: 0 }, { map: S.wood.map }, false));
   pair('cloth', plain({ map: S.camo.map, normalMap: S.camo.normalMap, roughness: 0.92, metalness: 0 }));
+  // C5: the other two camo patterns, one cloth material each (a squad member picks one)
+  pair('clothB', plain({ map: S.camoB.map, normalMap: S.camoB.normalMap, roughness: 0.92, metalness: 0 }));
+  pair('clothC', plain({ map: S.camoC.map, normalMap: S.camoC.normalMap, roughness: 0.92, metalness: 0 }));
   pair('nylon', plain({ map: S.nylon.map, normalMap: S.nylon.normalMap, roughnessMap: S.nylon.orm, metalness: 0 }, { map: S.nylon.map }));
   pair('skin', plain({ roughness: 0.7, metalness: 0 }));
   pair('gear', plain({ roughness: 0.6, metalness: 0.12 }));

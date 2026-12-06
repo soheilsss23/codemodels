@@ -68,7 +68,7 @@ the reference sheets in `image-search/`.
 - [x] **C3 Hit reactions** — flinch by hit location, stagger on heavy rounds, distinct deaths
       (headshot snap vs body collapse).
 - [x] **C4 Idle & move life** — breathing, weapon-ready shifts, lean into turns, weight transfer.
-- [ ] **C5 Uniforms** — procedural camo variants, dirt/wear gradients, readable patches.
+- [x] **C5 Uniforms** — procedural camo variants, dirt/wear gradients, readable patches.
 
 ## W — Weapons
 - [x] **W1 Firing life** — muzzle smoke, shell ejection, bolt/rack motion on reload start. (per-shot barrel smoke puffs that build into haze; brass eject verified in flight; AR/SMG charging handles modeled as moving parts — rack 3.6 cm at u≈0.80 of empty reload + blowback jitter 0.04 on autos; sniper bolt stays static outside its cycle)

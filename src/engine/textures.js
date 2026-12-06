@@ -82,6 +82,25 @@ function bake(N, shade, normalStrength = 8, withOrm = true) {
 // ------------------------------------------------------------------------------------------------
 // Surface recipes
 // ------------------------------------------------------------------------------------------------
+/** Camo pattern on noise seeds offset by `s`: the same blotch scale and tones, a different arrangement. */
+function camoShade(s) {
+  return function shade(u, v, p) {
+    const a = fbm(u, v, 5, 4, 101 + s);
+    const b2 = fbm(u, v, 7, 4, 102 + s);
+    const c = fbm(u, v, 4, 3, 103 + s);
+    let l = 0.8;
+    if (a > 0.56) l = 0.6;
+    if (b2 > 0.6) l = 0.46;
+    if (c > 0.66) l = 0.95;
+    const weave = Math.sin(u * TAU * 80) * Math.sin(v * TAU * 80);
+    l += weave * 0.035 + (fbm(u, v, 64, 2, 104 + s) - 0.5) * 0.08;
+    p.r = p.g = p.b = l * 255;
+    p.h = 0.5 + weave * 0.25 + (l - 0.7) * 0.3;
+    p.rough = 0.93;
+    p.metal = 0;
+  };
+}
+
 const RECIPES = {
   plaster: {
     size: 512,
@@ -263,25 +282,10 @@ const RECIPES = {
       p.metal = 0;
     },
   },
-  camo: {
-    size: 256,
-    normal: 3,
-    shade(u, v, p) {
-      const a = fbm(u, v, 5, 4, 101);
-      const b2 = fbm(u, v, 7, 4, 102);
-      const c = fbm(u, v, 4, 3, 103);
-      let l = 0.8;
-      if (a > 0.56) l = 0.6;
-      if (b2 > 0.6) l = 0.46;
-      if (c > 0.66) l = 0.95;
-      const weave = Math.sin(u * TAU * 80) * Math.sin(v * TAU * 80);
-      l += weave * 0.035 + (fbm(u, v, 64, 2, 104) - 0.5) * 0.08;
-      p.r = p.g = p.b = l * 255;
-      p.h = 0.5 + weave * 0.25 + (l - 0.7) * 0.3;
-      p.rough = 0.93;
-      p.metal = 0;
-    },
-  },
+  // C5: three camo patterns (the same recipe on different noise seeds) so squad members differ
+  camo: { size: 256, normal: 3, shade: camoShade(0) },
+  camoB: { size: 256, normal: 3, shade: camoShade(1000) },
+  camoC: { size: 256, normal: 3, shade: camoShade(2000) },
   fabric: {
     size: 256,
     normal: 4,
