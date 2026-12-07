@@ -47,6 +47,7 @@ const UPPER = 0.29;
 const FORE = 0.265;
 const LEG_MAX = (L_THIGH + L_SHIN) * 0.992;
 const ARM_MAX = (UPPER + FORE) * 0.995;
+const SUPPORT_REACH = 0.87; // fraction of full arm length the support hand may stretch to
 
 // ---- looks ------------------------------------------------------------------------------------------
 // Colours are linear albedo; buildParts() divides by the cloth texture's brightness.
@@ -1352,7 +1353,8 @@ export class SoldierModel {
         _v2.set(this.wSupport[0], this.wSupport[1] + 0.022, z).applyQuaternion(_qGun).add(_pGun);
         return Math.hypot(_v2.x - ox + SHOULDER[0], _v2.y - oy - SHOULDER[1], _v2.z - oz - SHOULDER[2]);
       };
-      const lim = ARM_MAX * 0.985;
+      // comfortable reach for the support arm: keeps the elbow bent (about 120 degrees) instead of locking it straight
+      const lim = ARM_MAX * SUPPORT_REACH;
       if (dist(supZ) > lim) {
         let lo = supZ;
         let hi = -0.04;
