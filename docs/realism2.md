@@ -46,3 +46,6 @@ Each item is one round: research, change, verify with a shot and the battery, co
 - 2 Wheels and arches: partly done (`26640e8`). Tyres protrude; the round arch opening is not verified.
 - 3 Glass: partly done (`05c4359`). Darker tint and a reflection band; curve match and band not verified on the windscreen.
 - 4 Materials: partly done. Tyres (`d521033`) and bumpers (`6b330e7`) use own PBR materials. Clearcoat deferred: it needs MeshPhysicalMaterial, and `patchWorld` patches MeshStandardMaterial, so it needs a GPU check first.
+- 5 Sandbags: done (`0485155`). Lofted pillow bags, about 100 triangles each. Shape checked with `tools/dev/bagcheck.mjs`.
+- 6 Lighting and atmosphere: base present (warm sun, shadows, height fog in `atmosphere.js`). A denser fog (0.0052) made no visible change, so it was reverted. Street-lamp placement and fog falloff not yet tuned.
+- 7 Character animation: `gait.mjs` and `transitions.mjs` pass. Open issue: planted foot twist of 1.10 rad in "turn on the spot". The clamp at ±1.1 in `soldier.js` is the cause; a proper fix needs heel/toe pivoting, not a step threshold change.
