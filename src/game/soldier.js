@@ -454,6 +454,7 @@ function buildParts(team, vi = 0) {
       head.sphere(ex, 0.089, -0.0985, 0.0105, 0.0105, 0.0105, { color: sclera }); // eyeball
       head.sphere(ex, 0.089, -0.1055, 0.0066, 0.0066, 0.0042, { color: iris }); // iris
       head.sphere(ex, 0.089, -0.1085, 0.0031, 0.0031, 0.0022, { color: pupil }); // pupil
+      head.sphere(ex + sx * 0.0012, 0.0915, -0.1092, 0.0011, 0.0011, 0.0008, { color: C([0.96, 0.95, 0.92]) }); // moist catchlight on the cornea
       head.rbox(ex * 1.02, 0.106, -0.1, 0.034, 0.007, 0.012, { color: brow, bevel: 0.002 }); // brow hair
     }
     // face detail (close range): ears under the helmet rim, a soft lid crease over each eye, dark nostrils
