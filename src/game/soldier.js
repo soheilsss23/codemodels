@@ -446,7 +446,6 @@ function buildParts(team, vi = 0) {
     const iris = C(team === 'blue' ? [0.12, 0.22, 0.28] : [0.16, 0.11, 0.06]);
     const pupil = C([0.01, 0.01, 0.012]);
     // C1 skin at close range: cheekbones catch the light a shade warmer, the bridge between the brows sits in shadow
-    for (const sx of [-1, 1]) head.rbox(sx * 0.054, 0.064, -0.083, 0.03, 0.02, 0.012, { color: mulc(skin, 1.08), bevel: 0.005 });
     head.rbox(0, 0.1, -0.1, 0.014, 0.02, 0.01, { color: mulc(skin, 0.86), bevel: 0.004 });
     for (const sx of [-1, 1]) {
       const ex = sx * 0.034;
