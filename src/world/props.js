@@ -208,12 +208,13 @@ function sweep(g, stations, o = {}) {
       nx /= nl;
       ny /= nl;
       nz /= nl;
-      if (nx * p[0] + (ny * (p[1] - (stations[r][1] + stations[r][2]) / 2)) < 0) {
+      const zc = (stations[0][0] + stations[n - 1][0]) / 2;
+      if (nx * p[0] + ny * (p[1] - (stations[r][1] + stations[r][2]) / 2) + nz * (p[2] - zc) < 0) {
         nx = -nx;
         ny = -ny;
         nz = -nz;
       }
-      g._v(p[0], p[1], p[2], nx, ny, nz, (i / seg) * 4, (p[2] + 2.2) * 0.5, col, 1); // uv in metres, like the prism body
+      g._v(p[0], p[1], p[2], nx, ny, nz, (i / seg) * 2.4, (p[2] + 2.2) * 0.5, col, 1); // uv in metres (perimeter ~2.4 m, length 0.5 per m), like the prism body
     }
   }
   for (let r = 0; r < n - 1; r++) {
