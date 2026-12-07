@@ -49,3 +49,10 @@ Each item is one round: research, change, verify with a shot and the battery, co
 - 5 Sandbags: done (`0485155`). Lofted pillow bags, about 100 triangles each. Shape checked with `tools/dev/bagcheck.mjs`.
 - 6 Lighting and atmosphere: base present (warm sun, shadows, height fog in `atmosphere.js`). A denser fog (0.0052) made no visible change, so it was reverted. Street-lamp placement and fog falloff not yet tuned.
 - 7 Character animation: `gait.mjs` and `transitions.mjs` pass. Open issue: planted foot twist of 1.10 rad in "turn on the spot". The clamp at ±1.1 in `soldier.js` is the cause; a proper fix needs heel/toe pivoting, not a step threshold change.
+
+## Open issue: support hand on the rifle (measured)
+
+- Support point of the rifle (`gunmodels.js`, `support: [0, -0.026, -0.31]`) at low ready is about 24 cm from the left palm.
+- Cause: the reach limit `SUPPORT_REACH` (0.87) and the floor `-0.25` in `soldier.js` keep the hand short of the foregrip.
+- Tried and reverted: reach 0.95, 0.98 and 1.0 (0.95 and 0.98 fail `ik all`; 1.0 cuts the gap to 14 cm but breaks aim); shoulder moved forward by 6 cm (gap 10 cm, `ik all` fails at aim 1).
+- A real fix needs shoulder, elbow and reach changed together, with a foregrip wrap target (C-clamp, per the references in the round 2 research).
