@@ -230,7 +230,7 @@ export function createMaterials(tex) {
   stainPair('patch', 0.92);
   // weapons / characters (no world-space shader tricks)
   // weapons: black finishes are coatings, not mirrors: part metalness keeps the shapes readable
-  pair('gunMetal', plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughnessMap: S.gun.orm, metalnessMap: S.gun.orm, roughness: 1, metalness: 0.7, envMapIntensity: 1.3 }, { map: S.gun.map, color: 0xb8b8b8 }, false));
+  pair('gunMetal', plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughnessMap: S.gun.orm, metalnessMap: S.gun.orm, roughness: 0.65, metalness: 0.7, envMapIntensity: 1.3 }, { map: S.gun.map, color: 0xb8b8b8 }, false));
   pair('gunPoly', plain({ map: S.gun.map, normalMap: S.gun.normalMap, roughness: 0.62, metalness: 0.05, envMapIntensity: 1.1 }, null, false));
   pair('gunWood', plain({ map: S.wood.map, normalMap: S.wood.normalMap, roughnessMap: S.wood.orm, metalness: 0 }, { map: S.wood.map }, false));
   pair('cloth', plain({ map: S.camo.map, normalMap: S.camo.normalMap, roughness: 0.92, metalness: 0 }));
