@@ -1342,7 +1342,8 @@ export class SoldierModel {
     };
     arm(1, this.wGrip, HAND_R, GRIP_C_R, POLE_R, this.armR, this.foreR, this.handR);
     // support hand: as far forward on the handguard as the left arm can comfortably reach
-    let supZ = Math.max(this.wSupport[2], -0.25);
+    // standing or aiming still, the support hand may reach the far end of the foregrip; while moving the arm keeps its shorter reach
+    let supZ = Math.max(this.wSupport[2], -0.25 - 0.06 * (1 - amp));
     {
       const off = _v.copy(GRIP_C_L).applyQuaternion(HAND_L).applyQuaternion(_qGun); // palm offset in chest space
       const ox = off.x;
