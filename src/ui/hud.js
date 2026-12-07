@@ -6,6 +6,11 @@ import { MATCH } from '../config.js';
 const PPD = 4; // compass pixels per degree
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+/** U1: a damage arc's strength: a 5-point graze is faint, a 40-point hit is full strength. */
+export function arcStrength(amount) {
+  return clamp(0.45 + (amount - 5) / 70, 0.45, 1);
+}
+
 export class Hud {
   constructor(root) {
     const el = document.createElement('div');
@@ -145,6 +150,7 @@ export class Hud {
     a.el.style.transform = `rotate(${angle}rad)`;
     a.el.style.opacity = '1';
     a.amt = amount;
+    a.str = arcStrength(amount); // U1: bigger hits light the arc more
   }
 
   hitmarker(kill, head) {
@@ -264,7 +270,7 @@ export class Hud {
     for (const a of this.dmgArcs) {
       if (a.t > 0) {
         a.t -= dt;
-        a.el.style.opacity = clamp(a.t / 0.5, 0, 1).toFixed(2);
+        a.el.style.opacity = (clamp(a.t / 0.5, 0, 1) * (a.str ?? 1)).toFixed(2);
       }
     }
     // health

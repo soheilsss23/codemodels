@@ -52,7 +52,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #hud .ammo { position: absolute; right: 28px; bottom: 22px; text-align: right; }
 #hud .ammo .row { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
 #hud .ammo b { font-size: 58px; font-weight: 700; line-height: 0.95; }
-#hud .ammo b.low { color: #ff6a55; }
+#hud .ammo b.low { color: #ff6a55; animation: lowAmmo 0.8s ease-in-out infinite; } /* U1: low-ammo pulse */
+@keyframes lowAmmo { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 #hud .ammo span { font-size: 22px; opacity: 0.7; }
 #hud .ammo span::before { content: '/ '; opacity: 0.5; }
 #wname { font-size: 17px; font-weight: 600; margin-top: 2px; }

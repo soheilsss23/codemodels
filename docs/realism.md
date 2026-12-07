@@ -89,7 +89,7 @@ the reference sheets in `image-search/`.
 - [x] **Au2 Ballistics layer** — supersonic crack by distance, muffled shots behind cover.
 
 ## UI
-- [ ] **U1 Feedback** — damage-direction indicator, killstreak banners, low-ammo warning.
+- [x] **U1 Feedback** — damage-direction indicator, killstreak banners, low-ammo warning.
 
 ## Done in earlier rounds (context)
 - Bot footsteps (`0b6f3bd`), three looks per team (`2a077ee`), bot pain/death voices (`6bcbb50`),

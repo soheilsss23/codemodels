@@ -3,6 +3,11 @@
 import { DIFFICULTY, LOADOUTS, MATCH, NAMES } from '../config.js';
 import { Bot } from './bot.js';
 
+/** U1 killstreak banner title for a streak length, or null between milestones. */
+export function streakBanner(n) {
+  return n === 3 ? 'ON A ROLL' : n === 5 ? 'KILLING SPREE' : n === 7 ? 'RAMPAGE' : n === 10 ? 'UNSTOPPABLE' : null;
+}
+
 const TOKENS = { recruit: 1, regular: 2, hardened: 3, veteran: 4 };
 
 export class Match {
@@ -170,6 +175,12 @@ export class Match {
       if (attacker.isPlayer) {
         g.hud.popup(title, pts);
         if (attacker.multi >= 2 || attacker.streak === 5 || attacker.streak === 10) g.audio.play('medal', { volume: 0.5 });
+        // U1: a centred banner at each streak milestone (the popup above is small and can be missed)
+        const sb = streakBanner(attacker.streak);
+        if (sb) {
+          g.hud.announce(sb, `${attacker.streak} ELIMINATIONS IN A ROW`);
+          if (!(attacker.multi >= 2 || attacker.streak === 5 || attacker.streak === 10)) g.audio.play('medal', { volume: 0.5 });
+        }
       }
       if (this.score[attacker.team] >= MATCH.scoreLimit) this.end(attacker.team);
     }
