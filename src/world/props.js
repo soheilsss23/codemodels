@@ -134,7 +134,8 @@ export function container(k, x, z, ry = 0, tint = TINT.containers[0], y = 0) {
   k.col(x - hx, y, z - hz, x + hx, y + H, z + hz, 'metal');
 }
 
-const GLASS = [0.5, 0.56, 0.62];
+const GLASS = [0.3, 0.35, 0.4]; // darker car tint: reads as tinted safety glass, not pale blue
+const GLASS_REFLECT = [0.85, 0.9, 0.95]; // sky reflection band on the windscreen
 const GLASS_DARK = [0.16, 0.19, 0.23];
 const SEAM = [0.03, 0.03, 0.03];
 const LAMP = lin(0xf2efe0);
@@ -269,6 +270,8 @@ export function car(k, x, z, ry = 0, tint = TINT.cars[0], o = {}) {
     P.rbox(sx * (HW + 0.004), 0.52, -0.1, 0.012, 0.03, 2.5, { color: mulc(tint, 0.55), bevel: 0.004 });
   }
   G.prism([[1.1, 0.94], [0.45, 1.43], [0.41, 1.4], [1.05, 0.94]], -0.7, 0.7, { color: gl, bevel: 0.001, tile: 2 });
+  // reflection band across the windscreen, so the curved glass catches a clear highlight
+  G.prism([[0.742, 1.209], [0.58, 1.332], [0.565, 1.318], [0.73, 1.196]], -0.69, 0.69, { color: GLASS_REFLECT, bevel: 0.001, tile: 2 });
   G.prism([[-1.52, 0.94], [-1.04, 1.41], [-1.0, 1.38], [-1.47, 0.94]], -0.7, 0.7, { color: gl, bevel: 0.001, tile: 2 });
   // bumpers, grille, plates, lights
   D.rbox(0, 0.42, 2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
