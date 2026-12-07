@@ -779,7 +779,7 @@ const POLE_L = new THREE.Vector3(-0.45, -0.85, 0.1);
 
 // Rifle poses in chest space (the aim pose is built in root space so it points exactly where the
 // soldier looks).
-const LOW = { p: [0.13, -0.04, -0.2], r: [-0.6, 0.4, 0.1] }; // stock in the shoulder pocket, muzzle at the ground ahead
+const LOW = { p: [0.12, 0.04, -0.15], r: [-0.4, 0.4, 0.1] }; // stock in the shoulder pocket, muzzle at the ground ahead
 const SPRINT = { p: [0.02, 0.17, -0.2], r: [0.5, 0.75, -0.25] };
 const AIM_PIVOT = [0.05, 0.2, 0];
 const AIM_OFF = [0.05, 0.115, -0.27];
