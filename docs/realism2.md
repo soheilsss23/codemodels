@@ -1,0 +1,41 @@
+# DUSTLINE realism round 2 (vehicles, props, characters, lighting)
+
+Goal: the scene should read as a modern, believable city, not a 2000s-style block world.
+Each item is one round: research, change, verify with a shot and the battery, commit, push, report.
+
+## Research basis
+
+- **Car proportions**: average sedan 180–192 in long, 70–74 in wide, 55–58 in tall; Toyota Corolla
+  182.3 in / 70.1 in / 56.5 in, wheelbase 106.3 in; Honda Civic 184 in / 70.9 in / 55.7 in, wheelbase 107.7 in
+  (https://realsizecompare.com/car-size-comparison, https://10federalstorage.com/blog/average-car-dimensions).
+  Current `car()` is close to these numbers (about 4.3 m long, 1.78 m wide, 1.42 m tall, 2.76 m wheelbase).
+  The problem is shape, not size.
+- **Realism drivers** (Digital Foundry on GTA 6, Leonida interview): ray-traced global illumination and
+  reflections, physically based materials, cinematic light placement, atmosphere, detail on models, and
+  above all natural animation (https://www.eurogamer.net/digitalfoundry-2025-gta-6-trailer-2-tech-breakdown-incredible-realism-impressive-rt-astonishing-detail,
+  https://tech.yahoo.com/gaming/articles/gta-6-looks-movie-asked-121815235.html).
+
+## Items (in order)
+
+1. **Car body shape**: replace the straight extruded sides with a body that narrows toward the roof
+   (tumblehome), rounds the corners of the plan view, and has a curved hood and tail. Build the body
+   with a lofted cross-section along the car's length (length = local Z). Keep the existing
+   dimensions. Verify with a rear 3/4 shot and a side shot against the sedan proportions above.
+2. **Wheels and arches**: visible rims and tyres that protrude slightly past the body, with round
+   arches. Verify from the rear corner.
+3. **Glass**: windscreen and side glass follow the new body curve, with a darker tint and a clear
+   reflection band.
+4. **Material pass**: paint clearcoat look, rubber tyres, worn plastic trim, PBR roughness per surface.
+5. **Sandbags**: rounded pillow shape. Note: the sandbox renders with `detail 0`, so the shape is
+   checked with a low-poly test, and the detail-2 version is verified on GPU only.
+6. **Lighting and atmosphere**: light placement along streets, a warm sun key, and a visible haze
+   in the distance. Verify on several wide shots.
+7. **Character animation**: natural walk, run, cover and turn transitions. Verify with `gait.mjs`
+   numbers and a frame sequence, not one still.
+
+## Constraints
+
+- This environment renders without a GPU (`GeoDetail.level = 0`). Shape changes that depend on
+  geometry detail can only be checked on a real GPU, and that caveat must be stated in each report.
+- Triangle budget: the menu footer shows 276,450 triangles. A change that raises it a lot needs a
+  reason and a note.
