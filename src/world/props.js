@@ -170,6 +170,71 @@ function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill, flat) {
   P.setTransform(null);
 }
 
+/** Lofted car body along the local length (Z): stations [z, yBottom, yTop, halfWidth, squareness], rear to front.
+ *  Each cross-section is a superellipse, so corners are rounded and the sides bow in toward the roof. */
+function sweep(g, stations, o = {}) {
+  const seg = 20;
+  const col = o.color || [1, 1, 1];
+  const n = stations.length;
+  const base = g.count;
+  const ring = (st) => {
+    const [z, yb, yt, w, e] = st;
+    const cy = (yb + yt) / 2;
+    const h = (yt - yb) / 2;
+    const pts = [];
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const sc = (v) => Math.sign(v) * Math.pow(Math.abs(v), 2 / e);
+      pts.push([w * sc(ca), cy + h * sc(sa), z]);
+    }
+    return pts;
+  };
+  const R = stations.map(ring);
+  for (let r = 0; r < n; r++) {
+    for (let i = 0; i <= seg; i++) {
+      const p = R[r][i];
+      const up = R[Math.min(n - 1, r + 1)][i];
+      const dn = R[Math.max(0, r - 1)][i];
+      const lf = R[r][(i + seg - 1) % seg];
+      const rt = R[r][(i + 1) % seg];
+      const tx = [rt[0] - lf[0], rt[1] - lf[1], rt[2] - lf[2]];
+      const tz = [up[0] - dn[0], up[1] - dn[1], up[2] - dn[2]];
+      let nx = tx[1] * tz[2] - tx[2] * tz[1];
+      let ny = tx[2] * tz[0] - tx[0] * tz[2];
+      let nz = tx[0] * tz[1] - tx[1] * tz[0];
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl;
+      ny /= nl;
+      nz /= nl;
+      if (nx * p[0] + (ny * (p[1] - (stations[r][1] + stations[r][2]) / 2)) < 0) {
+        nx = -nx;
+        ny = -ny;
+        nz = -nz;
+      }
+      g._v(p[0], p[1], p[2], nx, ny, nz, (i / seg) * 4, (p[2] + 2.2) * 0.5, col, 1); // uv in metres, like the prism body
+    }
+  }
+  for (let r = 0; r < n - 1; r++) {
+    for (let i = 0; i < seg; i++) {
+      const a = base + r * (seg + 1) + i;
+      const b = a + seg + 1;
+      g.i.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  // closed ends: fan to the centre of each end section
+  for (const r of [0, n - 1]) {
+    const st = stations[r];
+    const c = g._v(0, (st[1] + st[2]) / 2, st[0], 0, 0, r === 0 ? -1 : 1, 0.5, 0.5, col, 1);
+    for (let i = 0; i < seg; i++) {
+      const a = base + r * (seg + 1) + i;
+      if (r === 0) g.i.push(c, a, a + 1);
+      else g.i.push(c, a + 1, a);
+    }
+  }
+}
+
 /** Sedan: profile-extruded body, cabin and glass, lights, bumpers, mirrors, door seams. */
 export function car(k, x, z, ry = 0, tint = TINT.cars[0], o = {}) {
   const P = k.g('paint');
@@ -181,7 +246,17 @@ export function car(k, x, z, ry = 0, tint = TINT.cars[0], o = {}) {
   G.setTransform(m);
   const HW = 0.89;
   const gl = o.wreck ? GLASS_DARK : GLASS; // smashed-out windows read as dark voids
-  P.prism([[-2.1, 0.28], [-2.15, 0.45], [-2.13, 0.8], [-1.98, 0.92], [1.02, 0.93], [1.9, 0.8], [2.13, 0.66], [2.15, 0.44], [2.1, 0.28]], -HW, HW, { color: tint, bevel: 0.05, tile: 2, crease: 0.9 });
+  // lofted lower body: rounded plan corners, a rear deck and a bonnet that drop to the nose and tail
+  sweep(P, [
+    [-2.12, 0.3, 0.66, 0.78, 2.6],
+    [-2.0, 0.27, 0.8, 0.86, 2.4],
+    [-1.9, 0.27, 0.92, 0.89, 2.2],
+    [-1.0, 0.27, 0.93, 0.89, 2.1],
+    [0.9, 0.27, 0.93, 0.89, 2.1],
+    [1.6, 0.27, 0.95, 0.88, 2.2],
+    [1.95, 0.27, 0.82, 0.84, 2.4],
+    [2.12, 0.3, 0.64, 0.78, 2.6],
+  ], { color: tint });
   P.prism([[-1.5, 0.9], [-1.02, 1.4], [0.42, 1.42], [1.08, 0.9]], -0.77, 0.77, { color: tint, bevel: 0.05, tile: 2, crease: 0.9 });
   // glass: side windows (front / rear), windscreen, rear window
   for (const sx of [-1, 1]) {
