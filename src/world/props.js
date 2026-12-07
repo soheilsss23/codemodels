@@ -163,7 +163,7 @@ function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill, flat) {
         prof.push([sz * zs + Math.cos(a) * R, r + Math.sin(a) * R]);
       }
       prof.push([sz * zs - R, r], [sz * zs - R, sill]);
-      D.prism(prof, sx * (bodyHW - 0.004), sx * (bodyHW + 0.006), { color: SEAM, bevel: 0, tile: 2 });
+      D.prism(prof, sx * (bodyHW - 0.01), sx * (bodyHW + 0.02), { color: SEAM, bevel: 0, tile: 2 }); // flared arch lip
     }
   }
   D.setTransform(null);
@@ -299,7 +299,7 @@ export function car(k, x, z, ry = 0, tint = TINT.cars[0], o = {}) {
   P.setTransform(null);
   D.setTransform(null);
   G.setTransform(null);
-  wheels(k, x, z, ry, 1.38, 0.8, 0.34, HW, 0.27, o.flat);
+  wheels(k, x, z, ry, 1.38, 0.86, 0.34, HW, 0.27, o.flat);
   const hx = half(2.15, 0.89, ry);
   const hz = half(0.89, 2.15, ry);
   k.col(x - hx, 0, z - hz, x + hx, 1.36, z + hz, 'metal');
