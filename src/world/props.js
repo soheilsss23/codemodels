@@ -89,7 +89,11 @@ export function sandbags(k, x, z, ry = 0, len = 2.6, rows = 4, y = 0) {
       const lz = rng.range(-0.03, 0.03);
       const [wx, wz] = rot(x, z, lx, lz, ry);
       const t = rng.range(0.85, 1.1);
-      g.sphere(wx, y + 0.11 + r * 0.185, wz, 0.29, 0.115, 0.17, { color: [t, t * 0.97, t * 0.9], detail: 1, uvScale: 2 });
+      // pillow: long axis along local Z (yaw +90° so it matches the old sphere), pinched ends, slight sag
+      const m = xform(wx, y + r * 0.185, wz, 0, ry + Math.PI / 2);
+      g.setTransform(m);
+      sweep(g, [[-0.29, 0.065, 0.165, 0.06, 2.2], [-0.2, 0.02, 0.21, 0.15, 2.2], [0, 0, 0.23, 0.17, 2.4], [0.2, 0.02, 0.21, 0.15, 2.2], [0.29, 0.065, 0.165, 0.06, 2.2]], { color: [t, t * 0.97, t * 0.9], seg: 10 });
+      g.setTransform(null);
     }
   }
   const hx = half(len / 2, 0.2, ry);
@@ -177,7 +181,7 @@ function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill, flat) {
 /** Lofted car body along the local length (Z): stations [z, yBottom, yTop, halfWidth, squareness], rear to front.
  *  Each cross-section is a superellipse, so corners are rounded and the sides bow in toward the roof. */
 export function sweep(g, stations, o = {}) {
-  const seg = 20;
+  const seg = o.seg || 20;
   const col = o.color || [1, 1, 1];
   const n = stations.length;
   const base = g.count;
