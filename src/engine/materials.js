@@ -207,6 +207,8 @@ export function createMaterials(tex) {
   pair('dark', plain({ color: 0xffffff, roughness: 0.55, metalness: 0.55 }, { color: 0xcfcfcf }));
   // tyres: matte, non-metal rubber (roughness ~0.9, the usual range for road tyres)
   pair('rubber', plain({ color: 0xffffff, roughness: 0.92, metalness: 0 }, { color: 0xbfbfbf }));
+  // worn moulded plastic (bumpers, trim): satin, slightly rough, non-metal
+  pair('trim', plain({ color: 0xffffff, roughness: 0.62, metalness: 0.05 }, { color: 0xcfcfcf }));
   pair('frond', (l) => windify(plain({ map: P.frond, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 })(l)));
   pair('grass', (l) => windify(plain({ map: P.grass, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 })(l), 0.0, 0.3, 1.8));
   pair('chain', plain({ map: P.chain, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.7 }));

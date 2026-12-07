@@ -276,9 +276,12 @@ export function car(k, x, z, ry = 0, tint = TINT.cars[0], o = {}) {
   // reflection band across the windscreen, so the curved glass catches a clear highlight
   G.prism([[0.742, 1.209], [0.58, 1.332], [0.565, 1.318], [0.73, 1.196]], -0.69, 0.69, { color: GLASS_REFLECT, bevel: 0.001, tile: 2 });
   G.prism([[-1.52, 0.94], [-1.04, 1.41], [-1.0, 1.38], [-1.47, 0.94]], -0.7, 0.7, { color: gl, bevel: 0.001, tile: 2 });
-  // bumpers, grille, plates, lights
-  D.rbox(0, 0.42, 2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
-  D.rbox(0, 0.42, -2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
+  // bumpers, grille, plates, lights (bumpers are moulded plastic: their own satin material)
+  const TR = k.g('trim');
+  TR.setTransform(m);
+  TR.rbox(0, 0.42, 2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
+  TR.rbox(0, 0.42, -2.17, 1.82, 0.2, 0.12, { color: PAL.dark, bevel: 0.04 });
+  TR.setTransform(null);
   D.rbox(0, 0.6, 2.15, 0.86, 0.12, 0.03, { color: SEAM, bevel: 0.01 });
   P.rbox(0, 0.44, 2.235, 0.42, 0.1, 0.01, { color: LAMP });
   P.rbox(0, 0.6, -2.17, 0.42, 0.1, 0.01, { color: LAMP });
