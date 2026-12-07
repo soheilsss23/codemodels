@@ -205,6 +205,8 @@ export function createMaterials(tex) {
   // glass must blend — depthWrite off keeps pane-vs-pane sorting harmless.
   pair('glass', plain({ color: 0x46586a, roughness: 0.07, metalness: 1, envMapIntensity: 1.3, transparent: true, opacity: 0.55, depthWrite: false }, { color: 0x8ea2b4, transparent: true, opacity: 0.55, depthWrite: false }));
   pair('dark', plain({ color: 0xffffff, roughness: 0.55, metalness: 0.55 }, { color: 0xcfcfcf }));
+  // tyres: matte, non-metal rubber (roughness ~0.9, the usual range for road tyres)
+  pair('rubber', plain({ color: 0xffffff, roughness: 0.92, metalness: 0 }, { color: 0xbfbfbf }));
   pair('frond', (l) => windify(plain({ map: P.frond, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 })(l)));
   pair('grass', (l) => windify(plain({ map: P.grass, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 })(l), 0.0, 0.3, 1.8));
   pair('chain', plain({ map: P.chain, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.7 }));

@@ -148,14 +148,16 @@ const TAIL = lin(0x8a1f1a);
 function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill, flat) {
   const D = k.g('dark');
   const P = k.g('paint');
+  const T = k.g('rubber');
   const m = xform(x, 0, z, 0, ry + Math.PI / 2);
   D.setTransform(m);
   P.setTransform(m);
+  T.setTransform(m);
   const R = r + 0.09;
   for (const sz of [-1, 1]) {
     for (const sx of [-1, 1]) {
       const sink = flat && flat.some(([fsz, fsx]) => fsz === sz && fsx === sx) ? 0.085 : 0;
-      D.cyl(sx * hw, r - sink, sz * zs, r, r, 0.24, { color: RUBBER, rz: Math.PI / 2, seg: 14, tile: 0.6 });
+      T.cyl(sx * hw, r - sink, sz * zs, r, r, 0.24, { color: RUBBER, rz: Math.PI / 2, seg: 14, tile: 0.6 });
       P.cyl(sx * (hw + 0.012), r - sink, sz * zs, r * 0.6, r * 0.6, 0.24, { color: PAL.steel, rz: Math.PI / 2, seg: 10, tile: 0.6 });
       D.cyl(sx * (hw + 0.02), r - sink, sz * zs, r * 0.2, r * 0.2, 0.24, { color: PAL.dark, rz: Math.PI / 2, seg: 6 });
       const prof = [[sz * zs + R, sill], [sz * zs + R, r]];
@@ -169,6 +171,7 @@ function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill, flat) {
   }
   D.setTransform(null);
   P.setTransform(null);
+  T.setTransform(null);
 }
 
 /** Lofted car body along the local length (Z): stations [z, yBottom, yTop, halfWidth, squareness], rear to front.
