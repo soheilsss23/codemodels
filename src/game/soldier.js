@@ -555,7 +555,7 @@ function buildParts(team, vi = 0) {
       tube(g, [[0.0, 0, 0.001, 0.032, 0.014, 0.6], [0.03, 0, 0.002, 0.039, 0.0155, 0.6], [0.068, 0, 0.002, 0.0425, 0.015, 0.6], [0.09, 0, 0.001, 0.041, 0.0125, 0.6]], { color: glove, seg: 12, capTop: true, capBottom: true });
       // glove details: padded back panel, hard knuckles, wrist strap, cuff
       g.rbox(0, 0.046, 0.0158, 0.056, 0.046, 0.006, { color: panel, bevel: 0.0028 });
-      for (let i = 0; i < 4; i++) g.rbox((i - 1.5) * 0.0195, 0.084, 0.0125, 0.0165, 0.02, 0.011, { color: dark, bevel: 0.0045 });
+      for (let i = 0; i < 4; i++) g.rbox((i - 1.5) * 0.0195, 0.084, 0.0092, 0.0168, 0.016, 0.0075, { color: glove, bevel: 0.0042 });
       g.rbox(0, 0.008, 0.001, 0.072, 0.015, 0.034, { color: dark, bevel: 0.004 });
       tube(g, [[-0.03, 0, 0, 0.033, 0.029], [0.004, 0, 0, 0.035, 0.031]], { color: glove, seg: 10, capBottom: true });
       // fingers: four rounded phalanges wrapped round whatever the hand holds (the trigger finger lies straighter)
