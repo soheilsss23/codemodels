@@ -7,6 +7,7 @@ import { MATCH, WEAPONS } from '../config.js';
 import { clamp, damp, dampAngle, angleDelta } from '../engine/util.js';
 import { raySphere, rayCylinder } from './hit.js';
 import { fireBullet } from './combat.js';
+import { occlusionLevel, soundDelay } from '../engine/audio.js';
 import { NADE_G } from './grenade.js';
 
 const EYE = 1.62;
@@ -703,8 +704,10 @@ export class Bot {
     g.effects.muzzle(_m.x, _m.y, _m.z, dx, dy, dz, def.id === 'shotgun' ? 1.3 : 0.9);
     g.effects.tracer(_m.x, _m.y, _m.z, res.x, res.y, res.z);
     const p = g.camera.position;
-    const occ = g.world.blocked(_m.x, _m.y, _m.z, p.x, p.y, p.z);
-    g.audio.play(def.sound, { pos: [_m.x, _m.y, _m.z], volume: 0.95, ref: 10, reverb: 0.3, occluded: occ });
+    // Au2: graded cover (0..1) and the time the sound takes to reach the listener
+    const occ = occlusionLevel(g.world, _m.x, _m.y, _m.z, p.x, p.y, p.z);
+    const delay = soundDelay(Math.hypot(p.x - _m.x, p.y - _m.y, p.z - _m.z));
+    g.audio.play(def.sound, { pos: [_m.x, _m.y, _m.z], volume: 0.95, ref: 10, reverb: 0.3, occluded: occ, delay });
     g.match.hear(this.pos.x, this.pos.z, 'gun', this.team);
     this.model.fire();
     this.shotIdx++;

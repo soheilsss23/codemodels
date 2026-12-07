@@ -86,7 +86,7 @@ the reference sheets in `image-search/`.
 
 ## Au — Audio
 - [x] **Au1 Ambience** — distant battle bed, wind shifts, reverb zones in alleys/interiors.
-- [ ] **Au2 Ballistics layer** — supersonic crack by distance, muffled shots behind cover.
+- [x] **Au2 Ballistics layer** — supersonic crack by distance, muffled shots behind cover.
 
 ## UI
 - [ ] **U1 Feedback** — damage-direction indicator, killstreak banners, low-ammo warning.

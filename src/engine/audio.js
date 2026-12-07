@@ -396,6 +396,26 @@ export function windShape(t) {
 }
 const clampPan = (v) => Math.max(-1, Math.min(1, v));
 
+/** Au2: a shot's sound takes distance / 343 m/s to arrive, capped at 1.5 s. */
+export function soundDelay(dist) {
+  return Math.min(1.5, Math.max(0, dist) / 343);
+}
+
+/**
+ * Au2: how much of a sound is cut off between a and b, 0 (clear) .. 1 (fully behind cover). Three
+ * parallel rays at low, mid and head height: a low wall clips one, a full wall clips all three.
+ */
+export function occlusionLevel(world, ax, ay, az, bx, by, bz) {
+  let n = 0;
+  for (const h of [0, 0.5, 1.0]) if (world.blocked(ax, ay + h, az, bx, by + h, bz)) n++;
+  return n / 3;
+}
+
+/** Au2: the lowpass a sound gets when cut off by oc (0..1): from its base frequency down to 650 Hz. */
+export function muffleFreq(base, oc) {
+  return base * (1 - oc) + 650 * oc;
+}
+
 // Au1 distant battle bed: far-off shots and the odd thud, from the existing sample set
 const BED_SHOTS = ['ar', 'smg', 'sniper', 'shotgun'];
 
@@ -584,7 +604,7 @@ export class AudioSys {
     }
   }
 
-  /** o: { volume, pitch, jitter, pos:[x,y,z], reverb, occluded, ref, delay } */
+  /** o: { volume, pitch, jitter, pos:[x,y,z], reverb, occluded (boolean or 0..1), lp, ref, delay } */
   play(name, o = {}) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return null;
@@ -606,8 +626,12 @@ export class AudioSys {
     if (o.pos) {
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = o.lp || (o.occluded ? 650 : Math.max(900, 19000 / (1 + d * 0.05)));
-      if (o.occluded) g.gain.value *= 0.5;
+      // Au2: occlusion is graded (0..1): the lowpass moves down toward 650 Hz and the level drops
+      const oc = typeof o.occluded === 'number' ? Math.min(1, Math.max(0, o.occluded)) : o.occluded ? 1 : 0;
+      let f = o.lp || Math.max(900, 19000 / (1 + d * 0.05));
+      if (oc > 0) f = muffleFreq(f, oc);
+      lp.frequency.value = f;
+      if (oc > 0) g.gain.value *= 1 - 0.5 * oc;
       const p = ctx.createPanner();
       p.panningModel = 'equalpower';
       p.distanceModel = 'inverse';

@@ -57,6 +57,10 @@ export function fireBullet(game, shooter, ox, oy, oz, dx, dy, dz, def, dmgMul) {
       if (d < 1.7) {
         game.audio.play('whiz', { pos: [ox + dx * tc, oy + dy * tc, oz + dz * tc], volume: 0.25 + 0.9 * (1 - d / 1.7), ref: 2 });
         if (game.fx && game.fx.u) game.fx.u.uDirt.value = Math.min(1, game.fx.u.uDirt.value + (d < 1.0 ? 0.35 : 0.18));
+      } else if (d < 6) {
+        // Au2: a supersonic crack at a distance: quieter and duller the further the round passed
+        const k = (d - 1.7) / 4.3;
+        game.audio.play('whiz', { pos: [ox + dx * tc, oy + dy * tc, oz + dz * tc], volume: 0.55 * (1 - k), ref: 2, lp: 1200 + 2600 * k });
       }
     }
   }
