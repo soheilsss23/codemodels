@@ -1,0 +1,29 @@
+# GitHub Actions workflow for the smoke test.
+# GitHub only runs workflows stored in .github/workflows/, so move this file there to activate it:
+#   mkdir -p .github/workflows && git mv ci/smoke.yml .github/workflows/smoke.yml
+# (A GitHub App token without the `workflows` permission cannot create it there.)
+name: Smoke test
+
+on:
+  push:
+    branches: [main, "arena/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Headless smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run the smoke test
+        run: npm test
