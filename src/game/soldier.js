@@ -555,28 +555,38 @@ function buildParts(team, vi = 0) {
       tube(g, [[0.0, 0, 0.001, 0.032, 0.014, 0.6], [0.03, 0, 0.002, 0.039, 0.0155, 0.6], [0.068, 0, 0.002, 0.0425, 0.015, 0.6], [0.09, 0, 0.001, 0.041, 0.0125, 0.6]], { color: glove, seg: 12, capTop: true, capBottom: true });
       // glove details: padded back panel, hard knuckles, wrist strap, cuff
       g.rbox(0, 0.046, 0.0158, 0.056, 0.046, 0.006, { color: panel, bevel: 0.0028 });
-      for (let i = 0; i < 4; i++) g.rbox((i - 1.5) * 0.0195, 0.084, 0.0092, 0.0168, 0.016, 0.0075, { color: glove, bevel: 0.0042 });
-      g.rbox(0, 0.008, 0.001, 0.072, 0.015, 0.034, { color: dark, bevel: 0.004 });
-      tube(g, [[-0.03, 0, 0, 0.033, 0.029], [0.004, 0, 0, 0.035, 0.031]], { color: glove, seg: 10, capBottom: true });
-      // fingers: four rounded phalanges wrapped round whatever the hand holds (the trigger finger lies straighter)
+      // fingers: one smooth tube per finger, curled round the gripped cylinder (the trigger finger lies straighter).
+      // The tube centreline sits one finger radius off the grip, so the finger surface rests on it.
       const cy = 0.078;
       const cz = -0.014 - r;
-      const R = r + 0.009;
+      const Rc = r + 0.0085;
       const phi0 = Math.atan2(-(0.008 + r), 0.085 - cy);
-      const n = 4;
+      const I = new THREE.Matrix4();
+      const K = 10;
       for (let i = 0; i < 4; i++) {
         const x = (i - 1.5) * 0.0195;
-        const d = (side > 0 && i === 0 ? sweep * 0.82 : sweep) / n;
-        for (let s = 0; s < n; s++) {
-          const phi = phi0 + (s + 0.5) * d;
-          const len = 2 * R * Math.sin(d / 2) + 0.007;
-          const w = 0.0185 - s * 0.0006;
-          g.rbox(x, cy + R * Math.cos(phi), cz - R * Math.sin(phi), w, len, w, { color: glove, bevel: 0.0088, rx: Math.atan2(-Math.cos(phi), -Math.sin(phi)) });
+        const sw = side > 0 && i === 0 ? sweep * 0.82 : sweep;
+        const pts = [];
+        for (let k = 0; k <= K; k++) {
+          const phi = phi0 + (k / K) * sw;
+          pts.push(new THREE.Vector3(x, cy + Rc * Math.cos(phi), cz - Rc * Math.sin(phi)));
         }
+        const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, 0.0085, 8, false);
+        g.add(tg, I, glove);
+        tg.dispose();
+        g.sphere(pts[0].x, pts[0].y, pts[0].z, 0.0086, 0.0086, 0.0086, { color: glove });
+        g.sphere(pts[K].x, pts[K].y, pts[K].z, 0.0082, 0.0082, 0.0082, { color: glove });
       }
-      // thumb: two segments reaching round the other side
-      g.rbox(-side * 0.043, 0.046, -0.018, 0.021, 0.05, 0.022, { color: glove, bevel: 0.0095, rz: side * 0.5, rx: -0.6 });
-      g.rbox(-side * 0.06, 0.078, -0.04, 0.019, 0.034, 0.019, { color: glove, bevel: 0.0088, rz: side * 0.35, rx: -0.95 });
+      // thumb: a smooth tube reaching round the other side, with a rounded tip
+      const tp = [
+        new THREE.Vector3(-side * 0.03, 0.03, -0.004),
+        new THREE.Vector3(-side * 0.05, 0.056, -0.018),
+        new THREE.Vector3(-side * 0.06, 0.08, -0.04),
+      ];
+      const tt = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tp), 12, 0.0098, 8, false);
+      g.add(tt, I, glove);
+      tt.dispose();
+      g.sphere(tp[2].x, tp[2].y, tp[2].z, 0.0098, 0.0098, 0.0098, { color: glove });
     });
     return g;
   };
