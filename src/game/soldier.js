@@ -455,6 +455,13 @@ function buildParts(team, vi = 0) {
       head.sphere(ex, 0.089, -0.1085, 0.0031, 0.0031, 0.0022, { color: pupil }); // pupil
       head.rbox(ex * 1.02, 0.106, -0.1, 0.034, 0.007, 0.012, { color: brow, bevel: 0.002 }); // brow hair
     }
+    // face detail (close range): ears under the helmet rim, a soft lid crease over each eye, dark nostrils
+    for (const sx of [-1, 1]) {
+      head.rbox(sx * 0.083, 0.03, 0.004, 0.014, 0.042, 0.028, { color: mulc(skin, 0.96), bevel: 0.005 }); // ear
+      head.box(sx * 0.09, 0.03, 0.008, 0.004, 0.022, 0.012, { color: mulc(skin, 0.6) }); // ear canal shadow
+      head.rbox(sx * 0.034, 0.1, -0.09, 0.03, 0.0032, 0.007, { color: mulc(skin, 0.8), bevel: 0.0015 }); // lid crease
+      head.sphere(sx * 0.0055, 0.0458, -0.1036, 0.0026, 0.0021, 0.0019, { color: mulc(skin, 0.42) }); // nostril
+    }
     if (!mask) {
       // beard along the jaw and chin, moustache, mouth, sideburns, hair at the nape
       const bd = C(L.beard);
