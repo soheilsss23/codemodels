@@ -172,7 +172,7 @@ function wheels(k, x, z, ry, zs, hw, r, bodyHW, sill, flat) {
 
 /** Lofted car body along the local length (Z): stations [z, yBottom, yTop, halfWidth, squareness], rear to front.
  *  Each cross-section is a superellipse, so corners are rounded and the sides bow in toward the roof. */
-function sweep(g, stations, o = {}) {
+export function sweep(g, stations, o = {}) {
   const seg = 20;
   const col = o.color || [1, 1, 1];
   const n = stations.length;
