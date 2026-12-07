@@ -39,3 +39,10 @@ Each item is one round: research, change, verify with a shot and the battery, co
   geometry detail can only be checked on a real GPU, and that caveat must be stated in each report.
 - Triangle budget: the menu footer shows 276,450 triangles. A change that raises it a lot needs a
   reason and a note.
+
+## Status (round 2)
+
+- 1 Car body shape: done (`72409c8`, `d74f97c`). Colour tone (`0xd8d4c8`) is the intended palette, not a bug.
+- 2 Wheels and arches: partly done (`26640e8`). Tyres protrude; the round arch opening is not verified.
+- 3 Glass: partly done (`05c4359`). Darker tint and a reflection band; curve match and band not verified on the windscreen.
+- 4 Materials: partly done. Tyres (`d521033`) and bumpers (`6b330e7`) use own PBR materials. Clearcoat deferred: it needs MeshPhysicalMaterial, and `patchWorld` patches MeshStandardMaterial, so it needs a GPU check first.
