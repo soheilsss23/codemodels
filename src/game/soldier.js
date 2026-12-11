@@ -547,7 +547,7 @@ function buildParts(team, vi = 0) {
   };
   // Hand in "palm space": +Y from the wrist to the knuckles, +Z back of the hand, thumb on -side * X.
   // The fingers curl around a cylinder of radius r whose axis is X (the thing being gripped).
-  const hand = (side, r, sweep) => {
+  const hand = (side, r, sweep, wr = r) => {
     const g = new GeoBuilder();
     const panel = mulc(glove, 0.62);
     flat(g, () => {
@@ -559,7 +559,7 @@ function buildParts(team, vi = 0) {
       // The tube centreline sits one finger radius off the grip, so the finger surface rests on it.
       const cy = 0.078;
       const cz = -0.014 - r;
-      const Rc = r + 0.0085;
+      const Rc = wr + 0.002; // tubes sit on the handguard surface, a little embedded, so no finger floats off it
       const phi0 = Math.atan2(-(0.008 + r), 0.085 - cy);
       const I = new THREE.Matrix4();
       const K = 10;
@@ -658,7 +658,7 @@ function buildParts(team, vi = 0) {
     armLk: B(aLk),
     armRk: B(aRk),
     fore: B(fa),
-    handL: B(hand(-1, 0.04, 3.5)),
+    handL: B(hand(-1, 0.04, 3.5, 0.0215)), // the free-float handguard is 43 mm wide: the fingers wrap that, not the 40 mm palm axis
     handR: B(hand(1, 0.024, 4.3)),
     thighL: B(thigh(-1)),
     thighR: B(thigh(1)),
