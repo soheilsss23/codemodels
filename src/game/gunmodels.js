@@ -113,7 +113,7 @@ function ar() {
     metal: M, poly: P, mag, magPos, bolt, boltPos: [0, 0, 0.068],
     sightY: 0.085, dot: [0, 0.085, 0], lens: [0.038, 0.052, 0, 0.085, 0],
     grip: [0, -0.085, 0.035], gripRot: -0.32, support: [0, -0.026, -0.31],
-    supportCurl: [1.42, 0.6, 0.3], supportFore: [-0.55, -0.5, 0.67], supportFingers: [0.1, 0.45, -0.88],
+    supportCurl: [2.1, 1.5, 0.9], supportFore: [-0.55, -0.5, 0.67], supportFingers: [0.1, 0.45, -0.88],
     muzzle: [0, 0.004, -0.7], eject: [0.03, 0.012, -0.05],
     hip: [0.155, -0.19, -0.5, 0.05], adsZ: -0.24, kind: 'mag', flash: 1,
   };
