@@ -264,7 +264,7 @@ export class Arsenal {
       lgeo = this.handGeo.Lw;
     } else {
       // per-grip support placement: C-clamp over a handguard, handstop hold, open palm under a forend
-      lf = frame(sup.clone().add(V(-0.012, -0.016, 0)), V(0.25, 0.97, 0),
+      lf = frame(sup.clone().add(V(-0.012, 0.018, 0)), V(0.25, 0.97, 0),
         G.supportFingers ? V(G.supportFingers[0], G.supportFingers[1], G.supportFingers[2]) : V(0.9, -0.23, -0.36));
       lgeo = G.supportCurl ? handGeometry('L', G.supportCurl, [0.9, 0.1, 0.35]) : this.handGeo.L;
     }
