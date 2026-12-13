@@ -1,0 +1,88 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>turn frame harness</title>
+<style>html,body{margin:0;background:#667;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">
+{ "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<script type="module">
+// Dev harness: a single soldier on a flat floor, driven through the same turn-on-the-spot
+// segments as tools/dev/transitions.mjs, so the planted feet can be seen as well as measured.
+// window.__turn.run(t) poses the soldier at time t (seconds) and renders one frame.
+import * as THREE from 'three';
+import { SoldierModel } from '../../src/game/soldier.js';
+
+const std = () => new THREE.MeshStandardMaterial();
+const game = {
+  tex: { surfaces: { camo: { map: null } } },
+  matsFull: { cloth: std(), gear: std(), gunPoly: std() },
+  matsLite: { cloth: new THREE.MeshLambertMaterial(), gear: new THREE.MeshLambertMaterial(), gunPoly: new THREE.MeshLambertMaterial() },
+  lite: false,
+};
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(960, 720);
+renderer.shadowMap.enabled = false;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x667a8c);
+scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x3a3a33, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(2, 4, 3);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: 0x55584f }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+// a marker at the start spot so a moving planted foot is easy to see against it
+const mark = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.01, 16), new THREE.MeshBasicMaterial({ color: 0xff3030 }));
+mark.position.set(0, 0.006, 0);
+scene.add(mark);
+
+const m = new SoldierModel(game, 'blue');
+m.setWeapon('ar');
+scene.add(m.root);
+
+const camera = new THREE.PerspectiveCamera(40, 960 / 720, 0.1, 50);
+camera.position.set(0.6, 1.2, 3.2);
+camera.lookAt(0, 0.9, 0);
+
+// the same segments as tools/dev/transitions.mjs: stand, turn on the spot at 90 deg/s, stand
+const segs = [[0.5, { speed: 0 }], [0.5, { speed: 0, yawRate: (Math.PI / 2) / 0.5 }], [1.8, { speed: 0 }]];
+const st = { x: 0, y: 0, z: 0, speed: 0, vx: 0, vz: 0, aim: 0, pitch: 0, yaw: 0 };
+let clock = 0;
+const dt = 1 / 60;
+
+function advanceTo(t) {
+  // simulate forward from the current clock to t, in 1/60 s steps, following the segments
+  while (clock < t - 1e-9) {
+    let acc = 0, seg = null;
+    for (const [secs, s] of segs) {
+      if (clock < acc + secs) { seg = s; break; }
+      acc += secs;
+    }
+    if (!seg) seg = segs[segs.length - 1][1];
+    Object.assign(st, { speed: seg.speed || 0, vx: seg.vx || 0, vz: seg.vz || 0, aim: seg.aim || 0 });
+    st.yaw += (seg.yawRate || 0) * dt;
+    m.animate(dt, st);
+    clock += dt;
+  }
+}
+
+window.__turn = {
+  // pose the soldier at time t and render; returns the foot yaws for the caller's log
+  run(t) {
+    advanceTo(t);
+    m.root.updateMatrixWorld(true);
+    camera.lookAt(0, 0.9, 0);
+    renderer.render(scene, camera);
+    return { t, yaw: st.yaw };
+  },
+};
+window.__ready = true;
+</script>
+</body>
+</html>

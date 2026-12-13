@@ -67,7 +67,7 @@ const viewCamera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.0
 label.textContent = 'building the district';
 await nextFrame();
 const sky = createSky(renderer, scene, bootQ.shadow);
-installFog(sky.sunDir);
+installFog(sky.sunDir, { density: 0.012 }); // DUSTLINE realism 6: distant haze (was 0.0034)
 const level = buildLevel(scene, mats.full);
 const t2 = performance.now();
 const skyVis = buildSkyVis(level.world, BOUNDS, 1);
