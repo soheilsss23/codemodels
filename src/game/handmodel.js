@@ -46,6 +46,8 @@ const E_ = [5, 6.9, 9];
 const MC = [30, 9.5, 2.2];
 const GC = [26, 26, 25];
 const UV7 = [-1, -0.9, -0.5, 0, 0.5, 0.9, 1];
+/** The reference stores colours as 0..255 values; the renderer expects 0..1. */
+const COL = 1 / 255;
 
 /** a knuckle-end base and finger segment lengths/radii (the four fingers, index first). */
 const OM = [
@@ -80,7 +82,7 @@ export class RingBuilder {
   }
   v(p, col, scale = 1) {
     this.P.push(p.x, p.y, p.z);
-    this.C.push(col[0] * scale, col[1] * scale, col[2] * scale);
+    this.C.push(col[0] * scale * COL, col[1] * scale * COL, col[2] * scale * COL);
   }
   rings() {
     return this.P.length / 3 / this.N;
@@ -132,7 +134,7 @@ function gridGeometry(xs, ys, fn) {
       const out = new V3();
       const colr = fn(xs[u], ys[c], out);
       pos.push(out.x, out.y, out.z);
-      col.push(colr[0], colr[1], colr[2]);
+      col.push(colr[0] * COL, colr[1] * COL, colr[2] * COL);
     }
   }
   const idx = [];

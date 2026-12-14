@@ -35,7 +35,7 @@ function finger(g, base, len, r, curls, color) {
  * Palm and back of the hand are lofted, the fingers are jointed capsules, with a knuckle guard and a
  * strapped cuff.
  */
-function handGeometry(side, curls, thumbDir, indexCurl) {
+export function handGeometry(side, curls, thumbDir, indexCurl) {
   const s = side === 'L' ? -1 : 1;
   const g = new GeoBuilder();
   const T = { tile: 0.08, seg: 14 };
