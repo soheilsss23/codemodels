@@ -386,6 +386,16 @@ const botCache = {};
 export function botGun(id) {
   if (!botCache[id]) {
     const G = buildGun(id);
+    if (G.salHands) {
+      // Saltline: one mesh per material group, so the bots carry the reference finishes
+      const parts = [];
+      G.metalParts.forEach((geo, i) => parts.push({ geometry: geo, mat: G.metalMats[i] }));
+      G.polyParts.forEach((geo, i) => parts.push({ geometry: geo, mat: G.polyMats[i] }));
+      parts.push({ geometry: G.bolt.build(), mat: G.boltMat });
+      parts.push({ geometry: G.mag.build().clone().translate(G.magPos[0], G.magPos[1], G.magPos[2]), mat: G.magMat });
+      botCache[id] = { geometry: parts[0].geometry, parts, grip: G.grip, support: G.support, muzzle: G.muzzle, sightY: G.sightY, magPos: G.magPos };
+      return botCache[id];
+    }
     const g = new GeoBuilder();
     // Saltline rifle parts are BufferGeometries: convert them to the builder layout for the merge
     if (G.metalParts) for (const x of G.metalParts) g.append(geoToBuilder(x));

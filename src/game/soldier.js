@@ -13,6 +13,27 @@ import { GeoBuilder } from '../engine/geo.js';
 import { mulc, damp } from '../engine/util.js';
 import { setLite } from '../engine/materials.js';
 import { botGun } from './gunmodels.js';
+import { applySalDetail } from './salshader.js';
+
+// Saltline finishes for the bot rifle (same values as the viewmodel: arsenal.js salMat)
+const BOT_SAL = {};
+function botSalMat(name) {
+  if (!BOT_SAL[name]) {
+    const P = {
+      anodised: [[0.0085, 0.009, 0.0105], 0.4, 0.45],
+      phosphate: [[0.016, 0.016, 0.0165], 0.5, 0.7],
+      matte: [[1, 1, 1], 0.92, 0],
+      polymer: [[0.0125, 0.0128, 0.0135], 0.62, 0],
+      polymer_tan: [[0.105, 0.08, 0.05], 0.62, 0],
+    }[name];
+    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(...P[0]), roughness: P[1], metalness: P[2], vertexColors: true });
+    m.name = 'bot_sal_' + name;
+    const kind = { anodised: 0, phosphate: 1, polymer: 2, polymer_tan: 2 }[name];
+    if (kind !== undefined) applySalDetail(m, kind, 0);
+    BOT_SAL[name] = m;
+  }
+  return BOT_SAL[name];
+}
 
 const PI = Math.PI;
 const TAU = Math.PI * 2;
@@ -902,6 +923,7 @@ export class SoldierModel {
     this.feet = [newFoot(-1), newFoot(1)];
     this.steps = 0;
     this.cadence = 0;
+    this.gunMat = M.gun;
     this.gun = new THREE.Mesh(new THREE.BufferGeometry(), M.gun);
     this.gun.receiveShadow = true;
     this.gun.rotation.order = 'YXZ';
@@ -959,7 +981,16 @@ export class SoldierModel {
     this.gear.earpro.visible = id === 'shotgun';
     this.gear.bandolier.visible = id === 'shotgun';
     const G = botGun(id);
-    this.gun.geometry = G.geometry;
+    this.gun.clear();
+    if (G.parts) {
+      // Saltline rifle: first group on the gun mesh, the rest as children (same transform)
+      this.gun.geometry = G.parts[0].geometry;
+      this.gun.material = botSalMat(G.parts[0].mat);
+      for (let i = 1; i < G.parts.length; i++) this.gun.add(new THREE.Mesh(G.parts[i].geometry, botSalMat(G.parts[i].mat)));
+    } else {
+      this.gun.geometry = G.geometry;
+      this.gun.material = this.gunMat;
+    }
     this.wGrip = G.grip;
     this.wSupport = G.support;
     this.wMuzzle = G.muzzle;
