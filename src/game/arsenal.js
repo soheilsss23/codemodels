@@ -9,6 +9,7 @@ import { buildHand } from './handmodel.js';
 import { SAL_RIFLE } from './salrifle.js';
 import { applySalDetail } from './salshader.js';
 import { N_ as salFlash, salMarkings } from './salviewextras.js';
+import { applySalTriplanar } from './salglove.js';
 import { fireBullet } from './combat.js';
 
 const DEG = Math.PI / 180;
@@ -227,6 +228,10 @@ export class Arsenal {
     this.svK = 1;
     const ny = game.tex.surfaces.nylon;
     this.glove = new THREE.MeshStandardMaterial({ map: ny.map, normalMap: ny.normalMap, vertexColors: true, roughness: 0.85, metalness: 0 });
+    // Saltline glove: reference triplanar fabric (salglove.js) on the nylon textures, scale 3 as in the reference
+    this.salGlove = applySalTriplanar(new THREE.MeshStandardMaterial({ map: ny.map, normalMap: ny.normalMap, roughnessMap: ny.orm, roughness: 0.85, metalness: 0, vertexColors: true }),
+      { scale: 3, tile: 1, wet: [0.3, 0.7, 0.6, 0], macro: [0.08, 0.04, 8, 0], key: 'glove' });
+    this.salGlove.color.setHex(2303530); // reference glove_fabric colour (multiplies the albedo)
     this.handGeo = {
       R: handGeometry('R', [1.4, 1.3, 0.5], [0.5, 0.6, 0.6], [0.4, 0.7, 0.35]),
       L: handGeometry('L', [1.48, 0.44, 0.26], [0.9, 0.1, 0.35]),
@@ -405,11 +410,11 @@ export class Arsenal {
     const a = V(0, Math.cos(rot), Math.sin(rot));
     const f = V(0, Math.sin(rot), -Math.cos(rot));
     const gripC = V(G.grip[0], G.grip[1], G.grip[2]);
-    const makeHand = (geo, fr, foreDir, sleeveInGeo = false) => {
+    const makeHand = (geo, fr, foreDir, sleeveInGeo = false, mat = this.glove) => {
       const h = new THREE.Group();
       h.position.copy(fr.p);
       h.quaternion.copy(fr.q);
-      const hm = new THREE.Mesh(geo, this.glove);
+      const hm = new THREE.Mesh(geo, mat);
       hm.frustumCulled = false;
       h.add(hm);
       if (!sleeveInGeo) {
@@ -433,11 +438,11 @@ export class Arsenal {
       right = new THREE.Group();
       right.position.copy(rp);
       right.quaternion.copy(rq);
-      const rfab = new THREE.Mesh(sr.fabric, this.glove);
+      const rfab = new THREE.Mesh(sr.fabric, this.salGlove);
       rfab.frustumCulled = false;
       right.add(rfab);
       if (sr.index) {
-        const ri = new THREE.Mesh(sr.index[0], this.glove);
+        const ri = new THREE.Mesh(sr.index[0], this.salGlove);
         ri.frustumCulled = false;
         right.add(ri);
       }
@@ -468,7 +473,7 @@ export class Arsenal {
     }
     if (fore) lf.p.sub(V(G.forePos[0], G.forePos[1], G.forePos[2]));
     const left = makeHand(lgeo, lf, G.wrap ? V(-0.5, -0.6, 0.62)
-      : G.supportFore ? V(G.supportFore[0], G.supportFore[1], G.supportFore[2]) : V(-0.78, -0.58, 0.3), salLeft);
+      : G.supportFore ? V(G.supportFore[0], G.supportFore[1], G.supportFore[2]) : V(-0.78, -0.58, 0.3), salLeft, salLeft ? this.salGlove : this.glove);
     leftParent.add(left);
     let shell = null;
     if (G.kind === 'shell') {
