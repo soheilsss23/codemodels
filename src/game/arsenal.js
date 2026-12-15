@@ -5,6 +5,9 @@ import { WEAPONS } from '../config.js';
 import { clamp, damp, lerp, saturate, kf, easeOutCubic, easeInOut, mulc } from '../engine/util.js';
 import { GeoBuilder } from '../engine/geo.js';
 import { buildGun } from './gunmodels.js';
+import { buildHand } from './handmodel.js';
+import { SAL_RIFLE } from './salrifle.js';
+import { applySalDetail } from './salshader.js';
 import { fireBullet } from './combat.js';
 
 const DEG = Math.PI / 180;
@@ -98,6 +101,12 @@ function frame(pos, palm, fingers) {
   return { p: pos.clone(), q: new THREE.Quaternion().setFromRotationMatrix(m) };
 }
 
+// Saltline viewmodel springs (stiffness, damping) and the kick scale that keeps each peak displacement
+// equal to the DUSTLINE value (measured with the same integrator: peaks identical, settle 0.31 s -> ~0.2 s).
+const SAL_SPRINGS = { z: [520, 30], r: [380, 26], roll: [300, 20], yaw: [300, 22] };
+const SAL_KICK = { z: 1.489, r: 1.448, roll: 1.33, yaw: 1.418 };
+const DUST_KICK = { z: 1, r: 1, roll: 1, yaw: 1 };
+
 class Spring {
   constructor(k, c) {
     this.k = k;
@@ -117,6 +126,81 @@ class Spring {
 }
 
 // ------------------------------------------------------------------ arsenal
+// Saltline hand geometry is built once per page (not per Arsenal) so matches do not leak GPU buffers.
+let SAL_HAND_GEO = null;
+function salHandGeometry() {
+  if (SAL_HAND_GEO) return SAL_HAND_GEO;
+  const e2q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'XYZ'));
+  const qR = e2q(-0.24, 0, 0).multiply(e2q(0, 0, -Math.PI / 2));
+  const qL = e2q(0, 0, Math.PI / 2).multiply(e2q(0.06, 0, 0));
+  const yb = (q, v, mirror = false) => {
+    const w = new THREE.Vector3(...v).normalize().applyQuaternion(q.clone().invert());
+    if (mirror) w.x *= -1;
+    return [w.x, w.y, w.z];
+  };
+  SAL_HAND_GEO = {
+    right: buildHand({
+      mirror: false,
+      fingers: [null, [0.62, 1.72, 0.8, 0], [0.68, 1.7, 0.8, -0.03], [0.74, 1.66, 0.8, -0.09]],
+      indexPoses: [[0.1, 0.16, 0.1, 0.05], [0.46, 1.15, 0.5, 0]],
+      thumb: [yb(qR, [-0.85, 0.05, -0.5]), yb(qR, [-0.6, -0.05, -0.8]), yb(qR, [-0.05, -0.2, -0.97])],
+      forearm: yb(qR, [0.27, -0.44, 0.86]),
+      sleeve: 0.34,
+    }),
+    left: buildHand({
+      mirror: true,
+      fingers: [[1.27, 1.42, 0.75, 0.02], [1.3, 1.45, 0.75, 0], [1.3, 1.45, 0.75, -0.02], [1.33, 1.45, 0.75, -0.05]],
+      thumb: [yb(qL, [0, 0.25, -0.97], true), yb(qL, [0.05, 0.1, -0.99], true), yb(qL, [0, 0, -1], true)],
+      forearm: yb(qL, [-0.5, -0.35, 0.79], true),
+      sleeve: 0.34,
+    }),
+  };
+  return SAL_HAND_GEO;
+}
+
+function G_salHands(w) {
+  return !!(w && w.G && w.G.salHands);
+}
+
+// ------------------------------------------------------------ Saltline reload keyframes (PAC-9)
+// Left hand and magazine path of the reference reload (its T/D helpers and key lists, minified names dropped).
+const SAL_U = new THREE.Vector3(0, -0.015, -0.055);
+const salSmooth = (x) => { const i = Math.min(1, Math.max(0, x)); return i * i * i * (i * (6 * i - 15) + 10); };
+const salT = (q, p, be = SAL_U) => ({ q: q.clone(), p: new THREE.Vector3(p[0], p[1], p[2]).sub(be.clone().applyQuaternion(q)) });
+const salD = (base, x, y, z, q = null) => ({ q: q ? q.clone() : base.q.clone(), p: base.p.clone().add(new THREE.Vector3(x, y, z)) });
+let SAL_KEYS = null;
+function salKeys() {
+  if (SAL_KEYS) return SAL_KEYS;
+  const e2q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'XYZ'));
+  const H = e2q(0, 0, Math.PI / 2).multiply(e2q(0.06, 0, 0));
+  const C = e2q(0, 0, Math.PI / 2).multiply(e2q(0.12, 0, 0));
+  const basis = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)));
+  const X = e2q(-0.6, 0, 0).multiply(basis);
+  const hp = SAL_RIFLE.handlePos;
+  const G = salT(H, [-0.015, -0.062, -0.236]);
+  const j = salT(C, [-0.0135, -0.15, -0.0745]);
+  const N = salD(j, -0.035, -0.02, 0.01);
+  const Q = salD(j, -0.06, -0.3, 0.13, C.clone().multiply(e2q(-0.5, 0, 0.25)));
+  const K = salD(j, 0, -0.035, 0.004);
+  const ie = salD(j, -0.004, -0.06, 0);
+  const F = salD(j, 0, -0.012, 0);
+  const ne = salT(X, [hp[0] - 0.004, hp[1], hp[2]], new THREE.Vector3(0, -0.024, -0.118));
+  const re = salD(ne, 0, 0, SAL_RIFLE.boltTravel);
+  const full = [[0, G], [0.1, G], [0.36, N], [0.44, j], [0.5, j], [0.8, Q], [0.98, Q], [1.28, K], [1.35, j], [1.45, ie], [1.52, F], [1.62, j], [1.7, N], [2.02, G], [9, G]];
+  const empty = [...full.slice(0, 12), [1.7, N], [1.96, ne], [2.02, ne], [2.14, re], [2.19, re], [2.26, ne], [2.36, ne], [2.66, G], [9, G]];
+  SAL_KEYS = { full, empty, C, magP: new THREE.Vector3(...SAL_RIFLE.magPos), j };
+  return SAL_KEYS;
+}
+/** Pose (position, quaternion) of the keyframed track at time t (smooth blend between keys). */
+function salSample(keys, t) {
+  let i = 0;
+  while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
+  const a = keys[i][1];
+  const b = keys[i + 1][1];
+  const u = salSmooth((t - keys[i][0]) / Math.max(1e-4, keys[i + 1][0] - keys[i][0]));
+  return { p: a.p.clone().lerp(b.p, u), q: a.q.clone().slerp(b.q, u) };
+}
+
 export class Arsenal {
   constructor(game) {
     this.game = game;
@@ -138,6 +222,18 @@ export class Arsenal {
       Lw: handGeometry('L', [1.4, 1.3, 0.5], [0.5, 0.6, 0.6]),
     };
     this.foreGeo = forearmGeometry();
+    // Saltline hands: right grip rotation b = i0(-.24,0,0) * i0(0,0,-PI/2); left H = i0(0,0,PI/2) * i0(.06,0,0)
+    const e2q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'XYZ'));
+    this.salQ = e2q(-0.24, 0, 0).multiply(e2q(0, 0, -Math.PI / 2));
+    this.salLH = e2q(0, 0, Math.PI / 2).multiply(e2q(0.06, 0, 0));
+    const yb = (q, v, mirror = false) => {
+      const w = new THREE.Vector3(...v).normalize().applyQuaternion(q.clone().invert());
+      if (mirror) w.x *= -1;
+      return [w.x, w.y, w.z];
+    };
+    const sh = salHandGeometry();
+    this.salRight = sh.right;
+    this.salLeft = sh.left;
     this.flashMat = new THREE.MeshBasicMaterial({ map: game.sprites.flash, color: new THREE.Color(2.6, 2.0, 1.15), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
     this.glowMat = new THREE.MeshBasicMaterial({ map: game.sprites.glow, color: new THREE.Color(0.9, 0.55, 0.22), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     this.models = {};
@@ -161,7 +257,39 @@ export class Arsenal {
     this.kyaw = new Spring(160, 16);
     this.swayX = 0;
     this.swayY = 0;
+    this._applySprings();
     this.setLoadout(['ar', 'pistol'], true);
+  }
+
+  /** Saltline PAC-9 materials (colour, roughness, metalness as in the reference), cached per name. */
+  salMat(name) {
+    this.salMats = this.salMats || {};
+    if (!this.salMats[name]) {
+      const P = {
+        anodised: { color: [0.0085, 0.009, 0.0105], roughness: 0.4, metalness: 0.45 },
+        phosphate: { color: [0.016, 0.016, 0.0165], roughness: 0.5, metalness: 0.7 },
+        matte: { color: [1, 1, 1], roughness: 0.92, metalness: 0 },
+        polymer: { color: [0.0125, 0.0128, 0.0135], roughness: 0.62, metalness: 0 },
+        polymer_tan: { color: [0.105, 0.08, 0.05], roughness: 0.62, metalness: 0 },
+      }[name];
+      this.salMats[name] = new THREE.MeshStandardMaterial({ color: new THREE.Color(...P.color), roughness: P.roughness, metalness: P.metalness, vertexColors: true });
+      this.salMats[name].name = 'sal_' + name;
+      // reference surface detail (scuffs, smudges, micro-bump) for the metal and polymer parts
+      const kind = { anodised: 0, phosphate: 1, polymer: 2, polymer_tan: 2 }[name];
+      if (kind !== undefined) applySalDetail(this.salMats[name], kind, 0);
+    }
+    return this.salMats[name];
+  }
+
+  /** Viewmodel springs: the Saltline set for the Saltline rifle, DUSTLINE's set for everything else. */
+  _applySprings() {
+    const sal = !!(this.w && this.w.G && this.w.G.salHands);
+    const K = sal ? SAL_SPRINGS : { z: [230, 22], r: [190, 19], roll: [160, 16], yaw: [160, 16] };
+    this.kz = new Spring(...K.z);
+    this.kr = new Spring(...K.r);
+    this.kroll = new Spring(...K.roll);
+    this.kyaw = new Spring(...K.yaw);
+    this.kick = sal ? SAL_KICK : DUST_KICK;
   }
 
   get w() {
@@ -182,10 +310,12 @@ export class Arsenal {
       m.frustumCulled = false;
       return m;
     };
-    group.add(mk(G.metal, mats.gunMetal));
-    if (!G.poly.empty) group.add(mk(G.poly, mats.gunPoly));
+    if (G.metalParts) G.metalParts.forEach((g, i) => group.add(mk({ build: () => g }, this.salMat(G.metalMats[i]))));
+    else group.add(mk(G.metal, mats.gunMetal));
+    if (G.polyParts) G.polyParts.forEach((g, i) => group.add(mk({ build: () => g }, this.salMat(G.polyMats[i]))));
+    else if (!G.poly.empty) group.add(mk(G.poly, mats.gunPoly));
     if (G.wood) group.add(mk(G.wood, mats.gunWood));
-    const mag = mk(G.mag, mats.gunPoly);
+    const mag = mk(G.mag, G.magMat ? this.salMat(G.magMat) : mats.gunPoly);
     mag.position.fromArray(G.magPos);
     mag.geometry.computeBoundingBox();
     const magBottom = mag.geometry.boundingBox.min.y;
@@ -194,7 +324,7 @@ export class Arsenal {
     let slide = null;
     let fore = null;
     if (G.bolt) {
-      bolt = mk(G.bolt, mats.gunMetal);
+      bolt = mk(G.bolt, G.boltMat ? this.salMat(G.boltMat) : mats.gunMetal);
       bolt.position.fromArray(G.boltPos);
       group.add(bolt);
     }
@@ -239,27 +369,59 @@ export class Arsenal {
     const a = V(0, Math.cos(rot), Math.sin(rot));
     const f = V(0, Math.sin(rot), -Math.cos(rot));
     const gripC = V(G.grip[0], G.grip[1], G.grip[2]);
-    const makeHand = (geo, fr, foreDir) => {
+    const makeHand = (geo, fr, foreDir, sleeveInGeo = false) => {
       const h = new THREE.Group();
       h.position.copy(fr.p);
       h.quaternion.copy(fr.q);
       const hm = new THREE.Mesh(geo, this.glove);
-      const fm = new THREE.Mesh(this.foreGeo, mats.cloth);
-      const local = foreDir.clone().applyQuaternion(fr.q.clone().invert()).normalize();
-      fm.quaternion.setFromUnitVectors(UP, local.negate());
-      fm.position.set(0, -0.052, 0);
-      hm.frustumCulled = fm.frustumCulled = false;
-      h.add(hm, fm);
+      hm.frustumCulled = false;
+      h.add(hm);
+      if (!sleeveInGeo) {
+        const fm = new THREE.Mesh(this.foreGeo, mats.cloth);
+        const local = foreDir.clone().applyQuaternion(fr.q.clone().invert()).normalize();
+        fm.quaternion.setFromUnitVectors(UP, local.negate());
+        fm.position.set(0, -0.052, 0);
+        fm.frustumCulled = false;
+        h.add(fm);
+      }
       h.userData.rest = { p: fr.p.clone(), q: fr.q.clone() };
       return h;
     };
-    const right = makeHand(this.handGeo.R, frame(gripC.clone().add(V(0.031, 0, 0)).addScaledVector(f, -0.019).addScaledVector(a, 0.004), V(-1, 0, 0), f), V(0.22, -0.5, 0.84));
-    group.add(right);
+    // right hand
+    let right;
+    if (G.salHands) {
+      // Saltline glove, sleeve included in the fabric, posed with the reference grip transform
+      const sr = this.salRight;
+      const rq = this.salQ.clone();
+      const rp = gripC.clone().sub(V(0.006, -0.031, -0.085).applyQuaternion(rq));
+      right = new THREE.Group();
+      right.position.copy(rp);
+      right.quaternion.copy(rq);
+      const rfab = new THREE.Mesh(sr.fabric, this.glove);
+      rfab.frustumCulled = false;
+      right.add(rfab);
+      if (sr.index) {
+        const ri = new THREE.Mesh(sr.index[0], this.glove);
+        ri.frustumCulled = false;
+        right.add(ri);
+      }
+      right.userData.rest = { p: rp.clone(), q: rq.clone() };
+      group.add(right);
+    } else {
+      right = makeHand(this.handGeo.R, frame(gripC.clone().add(V(0.031, 0, 0)).addScaledVector(f, -0.019).addScaledVector(a, 0.004), V(-1, 0, 0), f), V(0.22, -0.5, 0.84));
+      group.add(right);
+    }
     const leftParent = fore || group;
     const sup = V(G.support[0], G.support[1], G.support[2]);
     let lf;
     let lgeo;
-    if (G.wrap) {
+    let salLeft = false;
+    if (G.salHands) {
+      // Saltline left hand at rest: q = H, p = (-.015,-.062,-.236) - U*H, U = (0,-.015,-.055)
+      salLeft = true;
+      lf = { q: this.salLH.clone(), p: V(-0.015, -0.062, -0.236).sub(V(0, -0.015, -0.055).applyQuaternion(this.salLH)) };
+      lgeo = this.salLeft.fabric;
+    } else if (G.wrap) {
       lf = frame(gripC.clone().add(V(-0.043, 0, 0)).addScaledVector(f, -0.012).addScaledVector(a, -0.012), V(1, 0, 0), f);
       lgeo = this.handGeo.Lw;
     } else {
@@ -270,7 +432,7 @@ export class Arsenal {
     }
     if (fore) lf.p.sub(V(G.forePos[0], G.forePos[1], G.forePos[2]));
     const left = makeHand(lgeo, lf, G.wrap ? V(-0.5, -0.6, 0.62)
-      : G.supportFore ? V(G.supportFore[0], G.supportFore[1], G.supportFore[2]) : V(-0.78, -0.58, 0.3));
+      : G.supportFore ? V(G.supportFore[0], G.supportFore[1], G.supportFore[2]) : V(-0.78, -0.58, 0.3), salLeft);
     leftParent.add(left);
     let shell = null;
     if (G.kind === 'shell') {
@@ -292,6 +454,7 @@ export class Arsenal {
       return { id, def, G: m.G, group: m.group, mag: def.mag, reserve: def.reserve, model: m };
     });
     this.cur = 0;
+    this._applySprings();
     this.w.group.visible = true;
     this.reloading = null;
     this.cycle = null;
@@ -311,6 +474,7 @@ export class Arsenal {
     if (i === this.cur || !this.slots[i]) return;
     this.w.group.visible = false;
     this.cur = i;
+    this._applySprings();
     this.w.group.visible = true;
     this.reloading = null;
     this.cycle = null;
@@ -357,6 +521,8 @@ export class Arsenal {
     const def = w.def;
     const cam = g.camera;
     w.mag--;
+    this.salBoltT = 0; // Saltline bolt stroke restarts on every shot
+    if (w.mag <= 0 && G_salHands(w)) this.salLocked = true;
     this.nextShot = 60 / def.rpm;
     this.sprintOut = 0.3;
     const gap = g.time - (p.lastShot || -9); // capture before the timestamp moves
@@ -425,10 +591,11 @@ export class Arsenal {
     p.recoil.ty += (drift * 0.85 + (Math.random() - 0.5) * 0.3) * def.kickSide * lerp(1, 0.7, ads);
     p.shake = Math.min(1, p.shake + def.kickUp * 2.4);
     const s = Math.pow(def.kickUp / 0.0105, 0.6) * lerp(1, 0.6, ads) * cr;
-    this.kz.v += 0.95 * s;
-    this.kr.v += 2.3 * s;
-    this.kroll.v += (drift * 0.5 + (Math.random() - 0.5)) * 1.3 * s;
-    this.kyaw.v += (drift * 0.4 + (Math.random() - 0.5) * 0.6) * 0.9 * s;
+    const kk = this.kick || DUST_KICK;
+    this.kz.v += 0.95 * s * kk.z;
+    this.kr.v += 2.3 * s * kk.r;
+    this.kroll.v += (drift * 0.5 + (Math.random() - 0.5)) * 1.3 * s * kk.roll;
+    this.kyaw.v += (drift * 0.4 + (Math.random() - 0.5) * 0.6) * 0.9 * s * kk.yaw;
     this.slideT = 0.09;
     if (def.pump) this.cycle = { kind: 'pump', t: 0, dur: 0.62, ev: 0 };
     else if (def.bolt) this.cycle = { kind: 'bolt', t: 0, dur: 1.05, ev: 0 };
@@ -441,7 +608,7 @@ export class Arsenal {
     if (this.reloading || this.cycle || w.mag >= def.mag || w.reserve <= 0) return;
     const empty = w.mag === 0;
     if (def.shellReload) this.reloading = { shell: true, t: 0, dur: 0.26, phase: 0, empty, inserted: true };
-    else this.reloading = { t: 0, dur: empty ? def.reloadEmpty : def.reload, empty, stage: 0, filled: false };
+    else this.reloading = { t: 0, dur: w.G.salHands ? (empty ? 2.72 : 2.1) : (empty ? def.reloadEmpty : def.reload), empty, stage: 0, filled: false };
   }
 
   _reload(dt) {
@@ -580,18 +747,28 @@ export class Arsenal {
     let px = lerp(hip[0], 0, e);
     let py = lerp(hip[1], G.adsY !== undefined ? G.adsY : -G.sightY, e);
     let pz = lerp(hip[2], G.adsZ, e);
-    let rx = (G.adsPitch || 0) * e;
+    let rx = lerp(G.hipRx || 0, G.adsPitch || 0, e);
     let ry = lerp(hip[3], 0, e);
-    let rz = 0;
+    let rz = lerp(G.hipRz || 0, 0, e);
     const hipK = 1 - e;
     // sprint: weapon swings across the body
     const sK = easeInOut(this.sprintK) * hipK;
-    px -= 0.045 * sK;
-    py -= 0.03 * sK;
-    pz += 0.03 * sK;
-    ry += 0.72 * sK;
-    rx -= 0.3 * sK;
-    rz += 0.18 * sK;
+    if (G.salHands) {
+      // reference sprint pose (its tu track at full sprint): p (-.035,.004,.03), r (-.04,.62,.26)
+      px -= 0.035 * sK;
+      py += 0.004 * sK;
+      pz += 0.03 * sK;
+      rx -= 0.04 * sK;
+      ry += 0.62 * sK;
+      rz += 0.26 * sK;
+    } else {
+      px -= 0.045 * sK;
+      py -= 0.03 * sK;
+      pz += 0.03 * sK;
+      ry += 0.72 * sK;
+      rx -= 0.3 * sK;
+      rz += 0.18 * sK;
+    }
     // draw
     const dK = 1 - easeOutCubic(saturate(this.drawT / def.draw));
     py -= 0.26 * dK;
@@ -699,13 +876,46 @@ export class Arsenal {
       const a = V(0, Math.cos(G.gripRot), Math.sin(G.gripRot));
       M.mag.position.set(G.magPos[0] - a.x * drop, G.magPos[1] - a.y * drop, G.magPos[2] - a.z * drop);
     } else M.mag.position.set(G.magPos[0], G.magPos[1] - drop, G.magPos[2] + magK * 0.03);
-    if (handK > 0) {
+    if (G.salHands && R && !R.shell) {
+      // Saltline reload: keyframed left hand; the magazine rides the hand between 0.47 s and 1.345 s
+      const K = salKeys();
+      const track = salSample(R.empty ? K.empty : K.full, R.t);
+      left.position.copy(track.p);
+      left.quaternion.copy(track.q);
+      if (R.t >= 0.47 && R.t < 1.345) {
+        const Z = track.q.clone().multiply(K.C.clone().invert());
+        M.mag.quaternion.copy(Z);
+        M.mag.position.copy(K.magP).sub(K.j.p).applyQuaternion(Z).add(track.p);
+      } else {
+        M.mag.quaternion.identity();
+        M.mag.position.fromArray(G.magPos);
+      }
+    } else if (G.salHands) {
+      left.position.copy(rest.p);
+      left.quaternion.copy(rest.q);
+      M.mag.quaternion.identity();
+      M.mag.position.fromArray(G.magPos);
+    } else if (handK > 0) {
       left.position.set(rest.p.x + hx * handK, rest.p.y + hy * handK - drop * (R && !R.shell ? 1 : 0), rest.p.z + hz * handK + magK * 0.03 * (R && !R.shell ? 1 : 0));
     } else left.position.copy(rest.p);
     // bolt/charging handle: cycle (bolt/pump weapons), rack on empty reload, blowback jitter on autos
     const blowK = def.bolt || def.pump ? 0 : Math.min(1, this.slideT / 0.09) * 0.55;
     const rackB = def.bolt || def.pump ? 0 : rackK;
-    if (M.bolt) M.bolt.position.z = G.boltPos[2] + Math.max(boltK, rackB, blowK) * 0.075;
+    if (G.salHands && M.bolt) {
+      // Saltline bolt: sine stroke of 0.072 s after each shot, held back while locked, and
+      // pushed forward by the empty reload's bolt release (2.02 s to 2.19 s)
+      this.salBoltT = (this.salBoltT === undefined ? 9 : this.salBoltT) + dt;
+      const ya = 0.072;
+      let ba = this.salBoltT < ya ? Math.sin((Math.PI * this.salBoltT) / ya) : 0;
+      if (this.salLocked && this.salBoltT > ya * 0.5) ba = Math.max(ba, 0.86);
+      let nn = 0;
+      if (R && R.empty && !R.shell) {
+        const Pt = R.t;
+        if (Pt >= 2.02) nn = Pt < 2.14 ? salSmooth((Pt - 2.02) / 0.12) : Pt < 2.19 ? 1 : Math.max(0, 1 - (Pt - 2.19) / 0.035);
+        if (Pt >= 2.19 && !R.salBoltReleased) { R.salBoltReleased = true; this.salLocked = false; }
+      } else if (R && !R.shell && !R.empty && R.t >= 1.345) this.salLocked = false;
+      M.bolt.position.set(0, 0, SAL_RIFLE.boltTravel * Math.max(ba * 0.95, nn));
+    } else if (M.bolt) M.bolt.position.z = G.boltPos[2] + Math.max(boltK, rackB, blowK) * 0.075;
     if (M.fore) M.fore.position.z = G.forePos[2] + pumpK * 0.085;
     if (M.slide) M.slide.position.z = G.slidePos[2] + (w.mag === 0 && !R ? 0.03 : this.slideT > 0 ? 0.03 : rackK * 0.03);
 

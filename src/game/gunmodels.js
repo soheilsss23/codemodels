@@ -5,6 +5,7 @@
 // Convention: barrel points to -Z, +Y is up, +X is the shooter's right. Units are metres.
 import { GeoBuilder, xform } from '../engine/geo.js';
 import { mulc } from '../engine/util.js';
+import { buildSalRifleParts, SAL_RIFLE } from './salrifle.js';
 
 const PI = Math.PI;
 const BLK = [0.085, 0.088, 0.096]; // black anodised / phosphated steel
@@ -49,7 +50,45 @@ function gripGrooves(g, z0, y0, n, dx = 0.0148, color = BLK2) {
 }
 
 // ------------------------------------------------------------------------------------------ assault rifle
-function ar() {
+// Saltline PAC-9 Longshore (assault-rifle slot). Geometry from src/game/salrifle.js; hands are posed
+// by arsenal.js from G.salHands (Saltline grip transform, Saltline glove and sleeve).
+function arSal() {
+  const p = buildSalRifleParts();
+  const M = SAL_RIFLE;
+  return {
+    metal: null,
+    metalParts: [p.ano, p.gun, p.plain],
+    metalMats: ['anodised', 'phosphate', 'matte'],
+    poly: { empty: true },
+    polyParts: [p.poly],
+    polyMats: ['polymer'],
+    mag: { build: () => p.mag, empty: false },
+    magMat: 'polymer_tan',
+    bolt: { build: () => p.bolt, empty: false },
+    boltMat: 'phosphate',
+    boltPos: [0, 0, 0],
+    magPos: M.magPos.slice(),
+    dot: null,
+    lens: null,
+    sightY: M.sightY,
+    grip: M.grip.slice(),
+    gripRot: -0.3,
+    support: [0, -0.026, -0.31],
+    muzzle: M.muzzle.slice(),
+    eject: M.eject.slice(),
+    // hip and ADS poses from the reference (camera-relative): hip p (.118,-.122,-.275) r (.034,.085,-.03);
+    // ADS p (0,-sightY,-.135) r 0
+    hip: [0.118, -0.122, -0.275, 0.085],
+    hipRx: 0.034,
+    hipRz: -0.03,
+    adsZ: -0.135,
+    kind: 'mag',
+    flash: 1,
+    salHands: true,
+  };
+}
+
+function arKR7() {
   const M = new GeoBuilder();
   const P = new GeoBuilder();
   const W = 0.019;
@@ -323,11 +362,22 @@ function pistol() {
   };
 }
 
-const BUILDERS = { ar, smg, shotgun, sniper, pistol };
+const BUILDERS = { ar: arSal, smg, shotgun, sniper, pistol };
 const cache = {};
 export function buildGun(id) {
   if (!cache[id]) cache[id] = BUILDERS[id]();
   return cache[id];
+}
+
+/** BufferGeometry -> the GeoBuilder layout (p, n, uv, c, i, count) used by GeoBuilder.append. */
+function geoToBuilder(geo) {
+  const pos = geo.attributes.position;
+  const count = pos.count;
+  const nrm = geo.attributes.normal ? geo.attributes.normal.array : new Float32Array(count * 3);
+  const uv = geo.attributes.uv ? geo.attributes.uv.array : new Float32Array(count * 2);
+  const col = geo.attributes.color ? geo.attributes.color.array : new Float32Array(count * 3).fill(1);
+  const idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: count }, (_, k) => k);
+  return { count, p: Array.from(pos.array), n: Array.from(nrm), uv: Array.from(uv), c: Array.from(col), i: idx };
 }
 
 const botCache = {};
@@ -336,10 +386,14 @@ export function botGun(id) {
   if (!botCache[id]) {
     const G = buildGun(id);
     const g = new GeoBuilder();
-    g.append(G.metal);
-    g.append(G.poly);
+    // Saltline rifle parts are BufferGeometries: convert them to the builder layout for the merge
+    if (G.metalParts) for (const x of G.metalParts) g.append(geoToBuilder(x));
+    else g.append(G.metal);
+    if (G.polyParts) for (const x of G.polyParts) g.append(geoToBuilder(x));
+    if (G.bolt && G.bolt.build) g.append(geoToBuilder(G.bolt.build()));
+    else g.append(G.poly);
     if (G.wood) g.append(G.wood);
-    if (G.kind === 'mag') g.append(G.mag, xform(G.magPos[0], G.magPos[1], G.magPos[2]));
+    if (G.kind === 'mag') g.append(G.mag.p ? G.mag : geoToBuilder(G.mag.build()), xform(G.magPos[0], G.magPos[1], G.magPos[2]));
     if (G.fore) g.append(G.fore, xform(G.forePos[0], G.forePos[1], G.forePos[2]));
     botCache[id] = { geometry: g.build(), grip: G.grip, support: G.support, muzzle: G.muzzle, sightY: G.sightY, magPos: G.magPos };
   }
