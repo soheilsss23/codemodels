@@ -8,6 +8,7 @@ import { buildGun } from './gunmodels.js';
 import { buildHand } from './handmodel.js';
 import { SAL_RIFLE } from './salrifle.js';
 import { applySalDetail } from './salshader.js';
+import { N_ as salFlash, salMarkings } from './salviewextras.js';
 import { fireBullet } from './combat.js';
 
 const DEG = Math.PI / 180;
@@ -104,8 +105,18 @@ function frame(pos, palm, fingers) {
 // Saltline viewmodel springs (stiffness, damping) and the kick scale that keeps each peak displacement
 // equal to the DUSTLINE value (measured with the same integrator: peaks identical, settle 0.31 s -> ~0.2 s).
 const SAL_SPRINGS = { z: [520, 30], r: [380, 26], roll: [300, 20], yaw: [300, 22] };
-const SAL_KICK = { z: 1.489, r: 1.448, roll: 1.33, yaw: 1.418 };
 const DUST_KICK = { z: 1, r: 1, roll: 1, yaw: 1 };
+
+// Reference spring integrator (ma): substeps of <= .008 s, state {x, v}, pulled to target.
+function salStep(s, target, k, c, dt) {
+  const n = dt > 0.012 ? Math.ceil(dt / 0.008) : 1;
+  const h = dt / n;
+  for (let i = 0; i < n; i++) {
+    s.v += ((target - s.x) * k - s.v * c) * h;
+    s.x += s.v * h;
+  }
+  return s.x;
+}
 
 class Spring {
   constructor(k, c) {
@@ -249,6 +260,10 @@ export class Arsenal {
     this.reloading = null;
     this.cycle = null;
     this.flashT = 0;
+    this.flashDur = 0.05;
+    this.salHeat = 0;
+    this.salBurst = 0;
+    this.salRecPhase = 0;
     this.slideT = 0;
     this.scoped = false;
     this.kz = new Spring(230, 22);
@@ -259,6 +274,15 @@ export class Arsenal {
     this.swayY = 0;
     this._applySprings();
     this.setLoadout(['ar', 'pistol'], true);
+  }
+
+  /** Brass for the Saltline rounds in the magazine (reference: brass, triplanar, vertex colours). */
+  salBrass() {
+    if (!this._brass) {
+      this._brass = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.78, 0.6, 0.34), roughness: 0.32, metalness: 1, vertexColors: true });
+      this._brass.name = 'sal_brass';
+    }
+    return this._brass;
   }
 
   /** Saltline PAC-9 materials (colour, roughness, metalness as in the reference), cached per name. */
@@ -289,7 +313,7 @@ export class Arsenal {
     this.kr = new Spring(...K.r);
     this.kroll = new Spring(...K.roll);
     this.kyaw = new Spring(...K.yaw);
-    this.kick = sal ? SAL_KICK : DUST_KICK;
+    this.kick = DUST_KICK;
   }
 
   get w() {
@@ -349,6 +373,18 @@ export class Arsenal {
     // muzzle flash
     const flash = new THREE.Group();
     flash.position.fromArray(G.muzzle);
+    let salFl = null;
+    let salRound = null;
+    if (G.salHands) {
+      // reference muzzle flash shader (salviewextras.js), driven by uInt / uHeat / uJet / uSeed
+      salFl = salFlash();
+      flash.add(salFl);
+      group.add(salMarkings());
+      if (G.round) {
+        salRound = mk(G.round, this.salBrass());
+        mag.add(salRound);
+      }
+    }
     const k = G.flash;
     const f0 = new THREE.Mesh(new THREE.PlaneGeometry(0.17 * k, 0.17 * k), this.flashMat);
     f0.position.z = -0.03;
@@ -360,7 +396,7 @@ export class Arsenal {
     f2.position.z = -0.1 * k;
     const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.3 * k, 0.3 * k), this.glowMat);
     gl.position.z = -0.02;
-    flash.add(f0, f1, f2, gl);
+    if (!G.salHands) flash.add(f0, f1, f2, gl);
     flash.visible = false;
     group.add(flash);
 
@@ -443,7 +479,7 @@ export class Arsenal {
     }
     group.visible = false;
     this.root.add(group);
-    return (this.models[id] = { G, group, mag, magBottom, bolt, slide, fore, flash, left, shell, right });
+    return (this.models[id] = { G, group, mag, magBottom, bolt, slide, fore, flash, left, shell, right, salFl, round: salRound });
   }
 
   setLoadout(ids, silent) {
@@ -580,26 +616,106 @@ export class Arsenal {
     w.model.flash.rotation.z = Math.random() * 6.28;
     w.model.flash.scale.setScalar(0.75 + Math.random() * 0.6);
     this.bloom = Math.min(def.bloomMax, this.bloom + def.bloom);
-    // recoil: camera + viewmodel springs
-    const ads = this.adsK;
-    const cr = p.crouching ? 0.85 : 1;
-    // per-weapon kick pattern: deterministic drift through the burst + a little life
-    this.shotIdx = gap > 0.28 ? 0 : (this.shotIdx || 0) + 1;
-    const pat = def.pattern || [0];
-    const drift = pat[this.shotIdx % pat.length];
-    p.recoil.tp += def.kickUp * lerp(1, 0.72, ads) * cr;
-    p.recoil.ty += (drift * 0.85 + (Math.random() - 0.5) * 0.3) * def.kickSide * lerp(1, 0.7, ads);
-    p.shake = Math.min(1, p.shake + def.kickUp * 2.4);
-    const s = Math.pow(def.kickUp / 0.0105, 0.6) * lerp(1, 0.6, ads) * cr;
-    const kk = this.kick || DUST_KICK;
-    this.kz.v += 0.95 * s * kk.z;
-    this.kr.v += 2.3 * s * kk.r;
-    this.kroll.v += (drift * 0.5 + (Math.random() - 0.5)) * 1.3 * s * kk.roll;
-    this.kyaw.v += (drift * 0.4 + (Math.random() - 0.5) * 0.6) * 0.9 * s * kk.yaw;
+    if (w.G.salHands) {
+      this._salRecoil(p, w, gap);
+    } else {
+      // recoil: camera + viewmodel springs
+      const ads = this.adsK;
+      const cr = p.crouching ? 0.85 : 1;
+      // per-weapon kick pattern: deterministic drift through the burst + a little life
+      this.shotIdx = gap > 0.28 ? 0 : (this.shotIdx || 0) + 1;
+      const pat = def.pattern || [0];
+      const drift = pat[this.shotIdx % pat.length];
+      p.recoil.tp += def.kickUp * lerp(1, 0.72, ads) * cr;
+      p.recoil.ty += (drift * 0.85 + (Math.random() - 0.5) * 0.3) * def.kickSide * lerp(1, 0.7, ads);
+      p.shake = Math.min(1, p.shake + def.kickUp * 2.4);
+      const s = Math.pow(def.kickUp / 0.0105, 0.6) * lerp(1, 0.6, ads) * cr;
+      const kk = this.kick || DUST_KICK;
+      this.kz.v += 0.95 * s * kk.z;
+      this.kr.v += 2.3 * s * kk.r;
+      this.kroll.v += (drift * 0.5 + (Math.random() - 0.5)) * 1.3 * s * kk.roll;
+      this.kyaw.v += (drift * 0.4 + (Math.random() - 0.5) * 0.6) * 0.9 * s * kk.yaw;
+    }
     this.slideT = 0.09;
     if (def.pump) this.cycle = { kind: 'pump', t: 0, dur: 0.62, ev: 0 };
     else if (def.bolt) this.cycle = { kind: 'bolt', t: 0, dur: 1.05, ev: 0 };
     else this._eject();
+  }
+
+  /** Saltline recoil: the reference Be impulses (camera pitch/yaw/shake, viewmodel z/pitch/yaw/roll). */
+  _salRecoil(p, w, gap) {
+    const e = easeInOut(this.adsK);
+    const bt = lerp(1, 0.55, e) * (p.crouching ? 0.85 : 1);
+    if (gap > 0.24) {
+      this.salBurst = 0;
+      this.salRecPhase = Math.random() * 6.28;
+    }
+    this.salBurst++;
+    const os = this.salBurst;
+    const pn = os <= 9 ? 1 : 0.38;
+    const ti = (os < 4
+      ? (Math.random() - 0.5) * 0.0022
+      : Math.sin(os * 0.57 + this.salRecPhase) * 0.0042 + (Math.random() - 0.5) * 0.002) * bt;
+    p.recoil.tp += 0.0068 * pn * bt * (0.85 + Math.random() * 0.3);
+    p.recoil.ty += ti;
+    p.shake = Math.min(1, p.shake + 0.12 * bt);
+    this.kz.v += 1.5 * lerp(1, 0.6, e);
+    this.kr.v += 1.5 * bt;
+    this.kyaw.v += (Math.random() - 0.5) * bt;
+    this.kroll.v += (Math.random() - 0.5) * 1.8 * bt;
+    this.salHeat = Math.min(1.3, this.salHeat + 0.05);
+    // reference flash: duration, seed, jet, roll, scale; the flash lives in the viewmodel frame
+    this.flashT = this.flashDur = 0.036 + Math.random() * 0.02;
+    const u = w.model.salFl.material.uniforms;
+    u.uSeed.value = Math.random() * 100;
+    u.uJet.value = 0.6 + Math.random() * 0.6;
+    w.model.flash.rotation.z = (Math.random() - 0.5) * 0.4;
+    const rs = (0.8 + Math.random() * 0.5) * lerp(1, 0.62, e);
+    w.model.flash.scale.set(rs, rs, rs * (0.8 + Math.random() * 0.5));
+    if (w.mag <= 0 && w.model.round) w.model.round.visible = false;
+  }
+
+  /** Saltline flash: intensity follows the reference curve, visible while lit or hot. */
+  _salFlash(dt, w) {
+    const u = w.model.salFl.material.uniforms;
+    u.uInt.value = this.flashT > 0 ? 9.5 * Math.sqrt(Math.max(0, this.flashT / this.flashDur)) : 0;
+    this.salHeat = Math.max(0, this.salHeat - dt * 0.2);
+    u.uHeat.value = saturate((this.salHeat - 0.45) / 0.8) * 2.2;
+    w.model.flash.visible = u.uInt.value > 0 || u.uHeat.value > 0.02;
+  }
+
+  /** Saltline look sway and jump springs (reference swY/swP, jY/jP, wasGround/lastVy). */
+  _salSway(input, p, e, dt) {
+    if (!this.salSw) {
+      this.salSw = { y: { x: 0, v: 0 }, p: { x: 0, v: 0 }, jy: { x: 0, v: 0 }, jp: { x: 0, v: 0 }, wasGround: true, lastVy: 0 };
+    }
+    const s = this.salSw;
+    const pe = lerp(1, 0.4, e);
+    const dx = clamp(input.mouseDX * 0.0009, -0.2, 0.2);
+    const dy = clamp(input.mouseDY * 0.0009, -0.2, 0.2);
+    s.y.v += dx * 3.2 * pe;
+    s.p.v += dy * 2.6 * pe;
+    salStep(s.y, 0, 110, 15, dt);
+    salStep(s.p, 0, 110, 15, dt);
+    s.y.x = clamp(s.y.x, -0.09, 0.09);
+    s.p.x = clamp(s.p.x, -0.07, 0.07);
+    const g = p.grounded;
+    const vy = p.vel.y;
+    if (s.wasGround && !g && vy > 1) {
+      s.jy.v -= 0.22;
+      s.jp.v += 0.7;
+    }
+    if (!s.wasGround && g) {
+      const je = clamp(-s.lastVy * 0.06, 0, 0.6);
+      s.jy.v -= je;
+      s.jp.v -= je * 3.2;
+      this.kroll.v += (Math.random() - 0.5) * je * 2;
+    }
+    s.wasGround = g;
+    if (!g) s.lastVy = vy;
+    salStep(s.jy, g ? 0 : clamp(-vy * 0.0045, -0.02, 0.024), 140, 13, dt);
+    salStep(s.jp, g ? 0 : clamp(vy * 0.012, -0.06, 0.06), 140, 13, dt);
+    return s;
   }
 
   _startReload() {
@@ -627,6 +743,7 @@ export class Arsenal {
       if (!R.filled && u >= 0.63) {
         const n = Math.min(def.mag - w.mag, w.reserve);
         w.mag += n;
+        if (w.model.round) w.model.round.visible = true;
         w.reserve -= n;
         R.filled = true;
       }
@@ -723,7 +840,8 @@ export class Arsenal {
     this.bloom = Math.max(0, this.bloom - (def.bloomMax * 3 + 0.004) * dt);
     this.slideT = Math.max(0, this.slideT - dt);
     this.flashT -= dt;
-    if (this.flashT <= 0) w.model.flash.visible = false;
+    if (w.G.salHands) this._salFlash(dt, w);
+    else if (this.flashT <= 0) w.model.flash.visible = false;
 
     const canAds = alive && !this.reloading && !this.cycle && !p.sprinting && this.drawT >= def.draw && !p.mantle;
     const target = canAds && input.ads ? 1 : 0;
@@ -782,18 +900,30 @@ export class Arsenal {
     py += Math.sin(t * 1.4) * 0.0012 * (1 - e * 0.6);
     rx += Math.sin(t * 1.1 + 1) * 0.0025 * (1 - e * 0.6);
     // look sway
-    this.swayX = damp(this.swayX, clamp(input.mouseDX * 0.0009, -0.045, 0.045), 12, dt);
-    this.swayY = damp(this.swayY, clamp(input.mouseDY * 0.0009, -0.045, 0.045), 12, dt);
-    ry += this.swayX * 1.3;
-    rx += this.swayY * 1.3;
-    px -= this.swayX * 0.12;
-    py += this.swayY * 0.12;
-    rz += this.swayX * 0.8;
+    if (G.salHands) {
+      // reference composition: x -= swY*.06; y += swP*.05 + jY; rot x += swP + jP; rot y += swY; roll += .7*swY
+      const sw = this._salSway(input, p, e, dt);
+      px -= sw.y.x * 0.06;
+      py += sw.p.x * 0.05 + sw.jy.x;
+      rx += sw.p.x + sw.jp.x;
+      ry += sw.y.x;
+      rz += sw.y.x * 0.7;
+    } else {
+      this.swayX = damp(this.swayX, clamp(input.mouseDX * 0.0009, -0.045, 0.045), 12, dt);
+      this.swayY = damp(this.swayY, clamp(input.mouseDY * 0.0009, -0.045, 0.045), 12, dt);
+      ry += this.swayX * 1.3;
+      rx += this.swayY * 1.3;
+      px -= this.swayX * 0.12;
+      py += this.swayY * 0.12;
+      rz += this.swayX * 0.8;
+    }
     // movement feel
     const strafe = (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) - (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0);
     rz -= strafe * 0.028 * saturate(p.speed / 4.6) * hipK;
-    if (!p.grounded) py += clamp(-p.vel.y * 0.0035, -0.028, 0.03);
-    py -= p.landDip * 0.14;
+    if (!G.salHands) {
+      if (!p.grounded) py += clamp(-p.vel.y * 0.0035, -0.028, 0.03);
+      py -= p.landDip * 0.14;
+    }
     const sl = p.slideT > 0 ? 1 : 0;
     rz += sl * 0.24;
     py -= sl * 0.02;
@@ -805,7 +935,7 @@ export class Arsenal {
       rx -= 0.5 * m;
     }
     // recoil springs
-    pz += this.kz.step(dt);
+    pz += G.salHands ? this.kz.step(dt) * 0.55 : this.kz.step(dt);
     rx += this.kr.step(dt);
     rz += this.kroll.step(dt);
     ry += this.kyaw.step(dt);

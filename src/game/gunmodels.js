@@ -64,6 +64,7 @@ function arSal() {
     polyMats: ['polymer'],
     mag: { build: () => p.mag, empty: false },
     magMat: 'polymer_tan',
+    round: { build: () => p.round, empty: false },
     bolt: { build: () => p.bolt, empty: false },
     boltMat: 'phosphate',
     boltPos: [0, 0, 0],
