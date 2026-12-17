@@ -52,7 +52,8 @@ pm.position.set(0.22, 0, 0);
 scene.add(pm);
 
 const camera = new THREE.PerspectiveCamera(40, 1280 / 720, 0.01, 10);
-camera.position.set(0, 0.08, 1.4);
+const Z = Number(new URLSearchParams(location.search).get('zoom')) || 1.4;
+camera.position.set(0, 0.08, Z);
 camera.lookAt(0, 0, 0);
 
 renderer.render(scene, camera);

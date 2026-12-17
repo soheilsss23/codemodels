@@ -1,5 +1,5 @@
 // Dev tool: render the current DUSTLINE glove and the ported Saltline glove side by side.
-//   node tools/dev/hand_frame.mjs [outFile]
+//   node tools/dev/hand_frame.mjs [outFile]   (HAND_ZOOM=0.7 moves the camera closer)
 // Default output: shots/hand/hand_compare.png
 import fs from 'node:fs';
 import http from 'node:http';
@@ -30,7 +30,8 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
-  await page.goto(`http://127.0.0.1:${port}/tools/dev/hand_frame.html`, { waitUntil: 'load' });
+  const zoom = process.env.HAND_ZOOM || '';
+  await page.goto(`http://127.0.0.1:${port}/tools/dev/hand_frame.html${zoom ? '?zoom=' + zoom : ''}`, { waitUntil: 'load' });
   await page.waitForFunction('window.__hand && window.__hand.ready === true', { timeout: 240000 });
   await page.screenshot({ path: OUT });
   console.log('wrote', OUT);
