@@ -588,7 +588,7 @@ export function buildLevel(scene, mats) {
     [-46, -32], [-46, 32], [42, -33], [42, 31], [0, -47], [0, 47], [-20, 47], [20, 47], [-20, -47], [20, -47],
   ].map(([x, z]) => ({ x, z }));
 
-  return { group, world, nav, spawns, hotspots, bounds: BOUNDS, lamps: k.lamps };
+  return { group, world, nav, spawns, hotspots, bounds: BOUNDS, lamps: k.lamps, interiors: k.interiors };
 }
 
 export { THREE };

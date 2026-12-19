@@ -148,6 +148,7 @@ export class Kit {
     this.geo = {};
     this.extras = [];
     this.lamps = [];
+    this.interiors = []; // enterable halls: bounds for the rain-wetness check
   }
 
   g(name) {
@@ -581,6 +582,7 @@ export class Kit {
    * doors: [{face, at, w, h}], o: { mat, tint, tile, plinth }
    */
   hall(x0, z0, x1, z1, h, doors, o = {}) {
+    this.interiors.push({ min: { x: x0, z: z0 }, max: { x: x1, z: z1, y: h } });
     const mat = o.mat || 'concrete';
     const tint = o.tint || PAL.grey;
     const T = 0.35;

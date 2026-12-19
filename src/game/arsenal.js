@@ -7,7 +7,7 @@ import { GeoBuilder } from '../engine/geo.js';
 import { buildGun } from './gunmodels.js';
 import { buildHand } from './handmodel.js';
 import { SAL_RIFLE } from './salrifle.js';
-import { applySalDetail } from './salshader.js';
+import { applySalDetail, SAL_WET } from './salshader.js';
 import { N_ as salFlash, salMarkings } from './salviewextras.js';
 import { applySalTriplanar } from './salglove.js';
 import { fireBullet } from './combat.js';
@@ -554,6 +554,18 @@ export class Arsenal {
     const u = 1.3 + Math.random() * 0.8;
     const b = -0.3 + Math.random() * 0.6;
     g.effects.shell(_v.x, _v.y, _v.z, g.player.vel.x + e[0] * r + e[4] * u + e[8] * b, g.player.vel.y + e[1] * r + e[5] * u + e[9] * b, g.player.vel.z + e[2] * r + e[6] * u + e[10] * b, w.def.id === 'shotgun' ? 1.8 : 1);
+  }
+
+  /** Rain wetness (reference weapon.setWetness): 1 outdoors, 0.3 inside a hall, eased per frame. */
+  updateWetness(dt) {
+    const cam = this.game.camera, halls = (this.game.level && this.game.level.interiors) || [];
+    let inside = false;
+    if (cam) for (const b of halls) {
+      const q = cam.position;
+      if (q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z && q.y < b.max.y) { inside = true; break; }
+    }
+    const target = inside ? 0.3 : 1;
+    SAL_WET.value += (target - SAL_WET.value) * Math.min(1, dt * (inside ? 0.25 : 0.6));
   }
 
   _fire(p) {

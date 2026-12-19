@@ -5,10 +5,14 @@ export const SAL_RC = "\nvec3 dP = vObjP; vec3 dAn = abs(vONrm);\nvec2 dUV = (dA
 export const SAL_CC = "\nnormal = dBump(normal, dHt + dDropH * 0.32);\n";
 
 /** Patch a MeshStandardMaterial with the reference detail shader. kind: 0 anodised, 1 phosphate, 2 polymer. */
-export function applySalDetail(mat, kind, wet = 0) {
+// One rain-wetness value shared by every Saltline material (reference: Wv, set by weapon.setWetness).
+// 1 outdoors, 0.3 inside a hall; arsenal.updateWetness eases it.
+export const SAL_WET = { value: 1 };
+
+export function applySalDetail(mat, kind) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uKind = { value: kind };
-    shader.uniforms.uRain = { value: wet };
+    shader.uniforms.uRain = SAL_WET;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vObjP; varying vec3 vWNrm; varying vec3 vONrm;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position; vONrm = normal; vWNrm = normalize(mat3(modelMatrix) * normal);');

@@ -309,6 +309,7 @@ export class Game {
     this.time += dt;
     const p = this.player;
     const cam = this.camera;
+    this.arsenal.updateWetness(dt);
     if (st === 'playing') {
       p.update(dt, this.input);
       this.arsenal.update(dt, this.input);
