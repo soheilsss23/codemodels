@@ -275,6 +275,8 @@ export class Arsenal {
     this.kr = new Spring(190, 19);
     this.kroll = new Spring(160, 16);
     this.kyaw = new Spring(160, 16);
+    // Saltline viewmodel springs (reference kZ, kP, kY, kR, bump)
+    this.salK = { kZ: { x: 0, v: 0 }, kP: { x: 0, v: 0 }, kY: { x: 0, v: 0 }, kR: { x: 0, v: 0 }, bump: { x: 0, v: 0 } };
     this.swayX = 0;
     this.swayY = 0;
     this._applySprings();
@@ -678,10 +680,10 @@ export class Arsenal {
     p.recoil.tp += 0.0068 * pn * bt * (0.85 + Math.random() * 0.3);
     p.recoil.ty += ti;
     p.shake = Math.min(1, p.shake + 0.12 * bt);
-    this.kz.v += 1.5 * lerp(1, 0.6, e);
-    this.kr.v += 1.5 * bt;
-    this.kyaw.v += (Math.random() - 0.5) * bt;
-    this.kroll.v += (Math.random() - 0.5) * 1.8 * bt;
+    this.salK.kZ.v += 1.5 * lerp(1, 0.6, e);
+    this.salK.kP.v += 1.5 * bt;
+    this.salK.kY.v += (Math.random() - 0.5) * bt;
+    this.salK.kR.v += (Math.random() - 0.5) * 1.8 * bt;
     this.salHeat = Math.min(1.3, this.salHeat + 0.05);
     // reference flash: duration, seed, jet, roll, scale; the flash lives in the viewmodel frame
     this.flashT = this.flashDur = 0.036 + Math.random() * 0.02;
@@ -728,7 +730,7 @@ export class Arsenal {
       const je = clamp(-s.lastVy * 0.06, 0, 0.6);
       s.jy.v -= je;
       s.jp.v -= je * 3.2;
-      this.kroll.v += (Math.random() - 0.5) * je * 2;
+      this.salK.kR.v += (Math.random() - 0.5) * je * 2;
     }
     s.wasGround = g;
     if (!g) s.lastVy = vy;
@@ -954,10 +956,25 @@ export class Arsenal {
       rx -= 0.5 * m;
     }
     // recoil springs
-    pz += G.salHands ? this.kz.step(dt) * 0.55 : this.kz.step(dt);
-    rx += this.kr.step(dt);
-    rz += this.kroll.step(dt);
-    ry += this.kyaw.step(dt);
+    if (G.salHands) {
+      // reference springs and composition: pos z += kZ*.55, pos y += bump*.6, rot x += kP + bump*1.5, rot y += kY, roll += kR
+      const K = this.salK;
+      salStep(K.kZ, 0, 520, 30, dt);
+      salStep(K.kP, 0, 380, 26, dt);
+      salStep(K.kY, 0, 300, 22, dt);
+      salStep(K.kR, 0, 300, 20, dt);
+      salStep(K.bump, 0, 600, 30, dt);
+      pz += K.kZ.x * 0.55;
+      py += K.bump.x * 0.6;
+      rx += K.kP.x + K.bump.x * 1.5;
+      ry += K.kY.x;
+      rz += K.kR.x;
+    } else {
+      pz += this.kz.step(dt);
+      rx += this.kr.step(dt);
+      rz += this.kroll.step(dt);
+      ry += this.kyaw.step(dt);
+    }
 
     // reload / cycling choreography
     const R = this.reloading;
