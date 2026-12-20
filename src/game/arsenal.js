@@ -745,7 +745,7 @@ export class Arsenal {
     if (this.reloading || this.cycle || w.mag >= def.mag || w.reserve <= 0) return;
     const empty = w.mag === 0;
     if (def.shellReload) this.reloading = { shell: true, t: 0, dur: 0.26, phase: 0, empty, inserted: true };
-    else this.reloading = { t: 0, dur: w.G.salHands ? (empty ? 2.72 : 2.1) : (empty ? def.reloadEmpty : def.reload), empty, stage: 0, filled: false };
+    else this.reloading = { t: 0, dur: w.G.salHands ? (empty ? 2.72 : 2.1) : (empty ? def.reloadEmpty : def.reload), empty, stage: 0, filled: false, sf: {} };
   }
 
   _reload(dt) {
@@ -754,6 +754,15 @@ export class Arsenal {
     const R = this.reloading;
     const audio = this.game.audio;
     R.t += dt;
+    if (w.G.salHands && !R.shell) {
+      // reference reload bump events (fire once, at reference times)
+      const K = this.salK, f = R.sf;
+      const at = (name, time, fn) => { if (R.t >= time && !f[name]) { f[name] = 1; fn(); } };
+      at('magout', 0.47, () => { K.bump.v -= 0.25; });
+      at('magin', 1.345, () => { K.bump.v += 0.55; });
+      at('tap', 1.5, () => { K.bump.v += 0.4; });
+      if (R.empty) at('bolt', 2.19, () => { K.bump.v += 0.3; K.kZ.v -= 0.5; });
+    }
     if (!R.shell) {
       const u = R.t / R.dur;
       const ev = R.empty ? [0.17, 0.6, 0.78] : [0.17, 0.6];
