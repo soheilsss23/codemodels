@@ -257,6 +257,23 @@ export function createMaterials(tex, renderer = null) {
         Object.defineProperty(set, 'ref_' + n, { enumerable: true, get: () => instanceMaterial(n, { renderer }) });
       }
     }
+    // tinted reference instances: 'ref_<name>@r,g,b' (linear colour from lin()), built on first use and cached
+    const tinted = /^ref_([a-z_]+)@(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)$/;
+    const fullTinted = new Proxy(full, {
+      get(t, k, r) {
+        if (typeof k === 'string' && !(k in t)) {
+          const m = tinted.exec(k);
+          if (m) {
+            const c = new THREE.Color().setRGB(+m[2], +m[3], +m[4], THREE.LinearSRGBColorSpace);
+            const mat = instanceMaterial(m[1], { renderer, color: c.getHex() });
+            Object.defineProperty(t, k, { value: mat, enumerable: true });
+            return mat;
+          }
+        }
+        return Reflect.get(t, k, r);
+      },
+    });
+    return { full: fullTinted, lite };
   }
   return { full, lite };
 }

@@ -62,10 +62,14 @@ export function crateStack(k, x, z, ry = 0, n = 2) {
   if (n >= 3) crate(k, x + rng.range(1.0, 1.15) * Math.cos(ry), z - rng.range(1.0, 1.15) * Math.sin(ry), 1, 0, ry + 0.2, TINT.crateDark);
 }
 
+// reference paint instance with this exact tint (paint sets share one texture; the colour comes from the key)
+export const refPaint = (set, c) => `ref_${set}@${c[0].toFixed(4)},${c[1].toFixed(4)},${c[2].toFixed(4)}`;
+
 export function barrel(k, x, z, tint = TINT.barrels[0], y = 0) {
-  const g = k.g('paint');
+  const g = k.g(refPaint('paint_blue', tint)); // reference barrel material: paint_blue
   g.cyl(x, y + 0.44, z, 0.29, 0.29, 0.88, { color: tint, seg: 14, tile: 1.2 });
-  for (const yy of [0.03, 0.3, 0.6, 0.86]) g.cyl(x, y + yy, z, 0.305, 0.305, 0.035, { color: mulc(tint, 0.7), seg: 14 });
+  const gb = k.g(refPaint('paint_blue', mulc(tint, 0.7))); // darker bands keep their own tint
+  for (const yy of [0.03, 0.3, 0.6, 0.86]) gb.cyl(x, y + yy, z, 0.305, 0.305, 0.035, { color: mulc(tint, 0.7), seg: 14 });
   k.col(x - 0.27, y, z - 0.27, x + 0.27, y + 0.88, z + 0.27, 'metal');
 }
 
@@ -105,9 +109,9 @@ export function container(k, x, z, ry = 0, tint = TINT.containers[0], y = 0) {
   const L = 6.06;
   const W = 2.44;
   const H = 2.59;
-  const fr = k.g('paint');
   const fc = mulc(tint, 0.6);
-  k.g('corr').rbox(x, y + H / 2, z, L - 0.08, H - 0.08, W - 0.08, { color: tint, ry, tile: 2, ao: 0.75 });
+  const fr = k.g(refPaint('paint_red', fc)); // reference container material: paint_red; frame keeps its darker tint
+  k.g(refPaint('paint_red', tint)).rbox(x, y + H / 2, z, L - 0.08, H - 0.08, W - 0.08, { color: tint, ry, tile: 2, ao: 0.75 });
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const [px, pz] = rot(x, z, sx * (L / 2 - 0.06), sz * (W / 2 - 0.06), ry);
@@ -126,7 +130,7 @@ export function container(k, x, z, ry = 0, tint = TINT.containers[0], y = 0) {
   }
   for (const lz of [-0.55, 0.55]) {
     const [px, pz] = rot(x, z, L / 2 - 0.02, lz, ry);
-    fr.rbox(px, y + H / 2, pz, 0.05, H - 0.3, 1.05, { color: mulc(tint, 0.9), ry });
+    k.g(refPaint('paint_red', mulc(tint, 0.9))).rbox(px, y + H / 2, pz, 0.05, H - 0.3, 1.05, { color: mulc(tint, 0.9), ry });
   }
   const dk = k.g('dark');
   for (const lz of [-0.8, -0.3, 0.3, 0.8]) {
