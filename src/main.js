@@ -59,7 +59,7 @@ const tex = await buildTextures(async (name, p) => {
   await nextFrame();
 }, bootQ.tex);
 const t1 = performance.now();
-const mats = createMaterials(tex);
+const mats = createMaterials(tex, renderer);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.08, 600);
 const viewScene = new THREE.Scene();

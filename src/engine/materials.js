@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { skyVisify } from './skyvis.js';
 import { WIND } from './atmosphere.js';
+import { instanceMaterial, instanceNames } from './matinst.js';
 
 const NOISE = /* glsl */ `
 uniform sampler2D uNoiseTex;
@@ -176,7 +177,7 @@ export function setLite(root, on) {
   });
 }
 
-export function createMaterials(tex) {
+export function createMaterials(tex, renderer = null) {
   const S = tex.surfaces;
   const P = tex.sprites;
   NOISE_U.uNoiseTex.value = noiseTexture();
@@ -249,5 +250,13 @@ export function createMaterials(tex) {
   const pool = new THREE.MeshBasicMaterial({ map: P.glow, color: new THREE.Color(0.5, 0.34, 0.17), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   full.bulb = lite.bulb = bulb;
   full.pool = lite.pool = pool;
+  // reference material instances (matinst.js): lazily built on first use, under 'ref_<reference name>'
+  if (renderer) {
+    for (const n of instanceNames) {
+      for (const set of [full, lite]) {
+        Object.defineProperty(set, 'ref_' + n, { enumerable: true, get: () => instanceMaterial(n, { renderer }) });
+      }
+    }
+  }
   return { full, lite };
 }

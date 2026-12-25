@@ -26,7 +26,7 @@ const rot = (x, z, lx, lz, ry) => {
 const half = (a, b, ry) => a * Math.abs(Math.cos(ry)) + b * Math.abs(Math.sin(ry));
 
 export function crate(k, x, z, s = 1, y = 0, ry = 0, tint = CRATE) {
-  const g = k.g('wood');
+  const g = k.g('ref_wood_pallet'); // reference crate_wood material (wood_pallet)
   g.rbox(x, y + s / 2, z, s, s, s, { color: mulc(tint, 0.8), ry, tile: 1.5, ao: 0.8 });
   const bt = 0.085 * s;
   const e = s / 2 + 0.012;
