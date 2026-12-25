@@ -70,7 +70,7 @@ export function barrel(k, x, z, tint = TINT.barrels[0], y = 0) {
 }
 
 export function barrier(k, x, z, ry = 0) {
-  const g = k.g('concrete');
+  const g = k.g('ref_concrete'); // reference concrete instance (tint mode 0: vertex colour applies)
   g.rbox(x, 0.16, z, 2.0, 0.32, 0.6, { color: PAL.grey, ry, tile: 2, ao: 0.8 });
   g.frustum(x, 0.32, z, 2.0, 0.6, 2.0, 0.26, 0.5, { color: PAL.grey, ry, tile: 2 });
   const hx = half(1.0, 0.3, ry);
